@@ -189,9 +189,9 @@ const AgregarMotorista = () => {
       newErrors.phone = "El teléfono debe tener exactamente 8 dígitos";
     }
     if (!formData.address) newErrors.address = "La dirección es obligatoria";
-    if (!formData.circulationCard) newErrors.circulationCard = "La tarjeta de circulación es obligatoria";
+    if (!formData.circulationCard) newErrors.circulationCard = "La Licencia de conducir es obligatoria";
     if (formData.circulationCard && formData.circulationCard.length < 3) {
-      newErrors.circulationCard = "La tarjeta de circulación debe tener al menos 3 caracteres";
+      newErrors.circulationCard = "La Licencia de conducir debe tener al menos 3 caracteres";
     }
     if (!formData.img) newErrors.img = "La imagen es obligatoria";
 
@@ -305,8 +305,9 @@ const AgregarMotorista = () => {
         formDataToSend.append('img', formData.img);
       }
 
-      const response = await fetch('https://riveraproject-5.onrender.com/api/motoristas', {
+      const response = await fetch('https://riveraproject-production-933e.up.railway.app/api/motoristas', {
         method: 'POST',
+        credentials: 'include',
         body: formDataToSend,
       });
 
@@ -319,7 +320,26 @@ const AgregarMotorista = () => {
         showSuccessAlert();
       } else {
         const errorData = await response.json();
-        throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+        Swal.close();
+
+        // ✅ Mostrar alerta específica para DUI duplicado
+        if (errorData.message?.includes('DUI ya está registrado')) {
+          Swal.fire({
+            title: '⚠️ DUI Duplicado',
+            html: `
+              <p style="margin-bottom: 15px;">El número de DUI ingresado ya está registrado en el sistema.</p>
+              <p style="color: #dc2626; font-weight: 500;">Por favor verifica el número de identificación.</p>
+            `,
+            icon: 'warning',
+            confirmButtonText: 'Entendido',
+            confirmButtonColor: '#f59e0b',
+            allowOutsideClick: false,
+            customClass: { popup: 'animated pulse' }
+          });
+        } else {
+          throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+        }
+        return;
       }
 
     } catch (error) {
@@ -485,7 +505,7 @@ const AgregarMotorista = () => {
                 required={true}
               />
 
-              {/* Tarjeta de Circulación */}
+              {/* Licencia de conducir */}
               <FormInput
                 id="circulationCard"
                 name="circulationCard"
@@ -493,7 +513,7 @@ const AgregarMotorista = () => {
                 value={formData.circulationCard}
                 onChange={handleInputChange}
                 placeholder="Ejemplo: ABC-123"
-                label="Tarjeta de circulación"
+                label="Licencia de conducir"
                 icon={Car}
                 error={errors.circulationCard}
                 required={true}

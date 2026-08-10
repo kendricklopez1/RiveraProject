@@ -1,10 +1,18 @@
-import { useState, useEffect } from 'react';
+// src/hooks/useProfile.js
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../Context/authContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+// Base URL compatible con EXPO_PUBLIC_API_URL (con o sin /api)
+const RAW = (process.env.EXPO_PUBLIC_API_URL || 'https://rivera-test.onrender.com').replace(/\/+$/, '');
+const CLEAN = RAW.replace(/\/api$/i, '');
+const API_BASE = `${CLEAN}/api`;
+
 export const useProfile = () => {
   const { user, token, logout: authLogout } = useAuth();
+
   const [profile, setProfile] = useState({
+    id: null,
     nombre: '',
     email: '',
     telefono: '',
@@ -13,150 +21,247 @@ export const useProfile = () => {
     tarjeta: '',
     cargo: 'Motorista',
     camion: 'Sin asignar',
-    camionInfo: null
+    camionInfo: null,
+    img: undefined,
   });
-  
   const [loading, setLoading] = useState(true);
 
-  // Función para obtener datos del perfil
-  const fetchProfile = async () => {
+  // 👉 Control para cancelar peticiones previas
+  const abortRef = useRef(null);
+  const abortPrev = () => { if (abortRef.current) abortRef.current.abort(); };
+
+  const obtenerMotoristaId = useCallback(async () => {
+    try {
+      let motoristaId = await AsyncStorage.getItem('motoristaId');
+      if (motoristaId) return motoristaId;
+      if (user?._id) { await AsyncStorage.setItem('motoristaId', String(user._id)); return String(user._id); }
+      if (user?.id)  { await AsyncStorage.setItem('motoristaId', String(user.id));  return String(user.id);  }
+      return null;
+    } catch (e) {
+      console.error('❌ Error al obtener motorista ID:', e);
+      return null;
+    }
+  }, [user]);
+
+  const mapServidorAEstado = useCallback((m, fallbackId) => {
+    const finalId = m?._id || m?.id || fallbackId;
+    return {
+      id: finalId,
+      nombre: `${m?.name || ''} ${m?.lastName || ''}`.trim(),
+      email: m?.email || '',
+      telefono: m?.phone || '',
+      direccion: m?.address || '',
+      fechaNacimiento: m?.birthDate ? new Date(m.birthDate).toLocaleDateString('es-ES') : '',
+      tarjeta: m?.circulationCard || '',
+      cargo: 'Motorista',
+      camion: m?.camionAsignado
+        ? `${m.camionAsignado.name || m.camionAsignado.alias || 'Camión'} - ${(m.camionAsignado.licensePlate || m.camionAsignado.placa || '').trim()}`
+        : 'Sin asignar',
+      camionInfo: m?.camionAsignado || null,
+      img: m?.img,
+    };
+  }, []);
+
+  const fetchProfile = useCallback(async () => {
     try {
       setLoading(true);
-      
-      // 🔍 Verificar datos en AsyncStorage
-      const motoristaId = await AsyncStorage.getItem('motoristaId');
-      const authToken = await AsyncStorage.getItem('authToken');
-      
-      console.log('🆔 Motorista ID encontrado:', motoristaId);
-      console.log('🔑 Auth token:', authToken ? 'Presente' : 'No presente');
-      
-      // Usar datos del contexto como fallback
-      const userId = motoristaId || user?._id || user?.id;
-      
-      if (!userId) {
-        throw new Error('No se encontró ID de motorista. Por favor, inicia sesión nuevamente.');
-      }
+      const motoristaId = await obtenerMotoristaId();
+      if (!motoristaId) throw new Error('No se encontró ID de motorista');
 
-      console.log('🌐 Conectando al backend con ID:', userId);
+      const authToken =
+        (await AsyncStorage.getItem('authToken')) ||
+        (await AsyncStorage.getItem('userToken')) ||
+        token;
 
-      // Hacer petición al backend para obtener datos actualizados
-      const response = await fetch(`https://riveraproject-5.onrender.com/api/motoristas/${userId}`, {
+      abortPrev();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      const res = await fetch(`${API_BASE}/motoristas/${motoristaId}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
-          ...(authToken && { 'Authorization': `Bearer ${authToken}` }),
+          Accept: 'application/json',
+          ...(authToken && { Authorization: `Bearer ${authToken}` }),
         },
+        signal: controller.signal,
       });
 
-      console.log('📡 Response status:', response.status);
-
-      if (!response.ok) {
-        const errorData = await response.text();
-        console.log('❌ Error response:', errorData);
-        
-        // Si hay error del servidor, usar datos del contexto como fallback
+      if (!res.ok) {
+        // Fallback con datos del contexto
         if (user) {
-          console.log('📋 Usando datos del contexto como fallback');
-          setProfile({
-            nombre: `${user.name || ''} ${user.lastName || ''}`.trim(),
-            email: user.email || 'No disponible',
-            telefono: user.phone || 'No disponible',
-            direccion: user.address || 'No disponible',
-            fechaNacimiento: user.birthDate 
-              ? new Date(user.birthDate).toLocaleDateString('es-ES')
-              : 'No disponible',
-            tarjeta: user.circulationCard || 'No disponible',
-            cargo: 'Motorista',
+          setProfile((prev) => ({
+            ...prev,
+            id: motoristaId,
+            nombre: `${user.nombre || user.name || ''} ${user.apellido || user.lastName || ''}`.trim(),
+            email: user.email || '',
+            telefono: user.phone || '',
+            direccion: user.address || '',
+            fechaNacimiento: user.birthDate ? new Date(user.birthDate).toLocaleDateString('es-ES') : '',
+            tarjeta: user.circulationCard || '',
             camion: 'Sin conexión al servidor',
             camionInfo: null,
-            img: user.img
-          });
+            img: user.img,
+          }));
           return;
         }
-        throw new Error(`Error ${response.status}: ${errorData}`);
+        throw new Error(`Error ${res.status}`);
       }
 
-      const motoristaData = await response.json();
-      console.log('✅ Datos recibidos del backend:', {
-        name: motoristaData.name,
-        email: motoristaData.email,
-        camion: motoristaData.camionAsignado ? 'Asignado' : 'Sin asignar'
-      });
-      
-      // Mapear los datos del backend al formato del perfil
-      setProfile({
-        nombre: `${motoristaData.name} ${motoristaData.lastName}`,
-        email: motoristaData.email,
-        telefono: motoristaData.phone || 'No disponible',
-        direccion: motoristaData.address || 'No disponible',
-        fechaNacimiento: motoristaData.birthDate 
-          ? new Date(motoristaData.birthDate).toLocaleDateString('es-ES')
-          : 'No disponible',
-        tarjeta: motoristaData.circulationCard || 'No disponible',
-        cargo: 'Motorista',
-        camion: motoristaData.camionAsignado 
-          ? `${motoristaData.camionAsignado.name} - ${motoristaData.camionAsignado.licensePlate}`
-          : 'Sin asignar',
-        camionInfo: motoristaData.camionAsignado,
-        img: motoristaData.img
-      });
-      
-    } catch (error) {
-      console.error('❌ Error al cargar perfil:', error.message);
-      
-      // Como último recurso, usar datos del contexto si están disponibles
-      if (user) {
-        console.log('📋 Usando datos del contexto por error');
-        setProfile({
-          nombre: `${user.name || 'Usuario'} ${user.lastName || ''}`.trim(),
-          email: user.email || 'No disponible',
-          telefono: user.phone || 'No disponible',
-          direccion: user.address || 'No disponible',
-          fechaNacimiento: user.birthDate 
-            ? new Date(user.birthDate).toLocaleDateString('es-ES')
-            : 'No disponible',
-          tarjeta: user.circulationCard || 'No disponible',
-          cargo: 'Motorista',
-          camion: 'Error al cargar',
-          camionInfo: null,
-          img: user.img
-        });
-      } else {
-        setProfile(prevProfile => ({
-          ...prevProfile,
-          nombre: 'Error al cargar',
-          email: error.message,
-          camion: 'Error'
-        }));
+      const raw = await res.json().catch(() => null);
+      const payload = raw && raw.success && raw.data ? raw.data : raw;
+      const m = Array.isArray(payload) ? payload[0] : payload;
+      if (!m || typeof m !== 'object') throw new Error('Respuesta de perfil inesperada');
+
+      const next = mapServidorAEstado(m, motoristaId);
+      setProfile(next);
+
+      if (String(next.id) !== String(motoristaId)) {
+        await AsyncStorage.setItem('motoristaId', String(next.id));
       }
+    } catch (error) {
+      if (error.name !== 'AbortError') console.error('❌ Error al cargar perfil:', error.message);
     } finally {
       setLoading(false);
     }
+  }, [API_BASE, obtenerMotoristaId, token, user, mapServidorAEstado]);
+
+  // ===== Helper: mapa app -> API y normaliza fecha =====
+  const toApiBody = (partial) => {
+    // nombre completo -> name + lastName (si procede)
+    const full = (partial?.nombre || '').trim();
+    const [firstName, ...rest] = full.split(/\s+/);
+
+    // Normaliza fecha a ISO si viene como dd/mm/aaaa o yyyy-mm-dd
+    const normalizeBirthDate = (s) => {
+      if (!s) return undefined;
+      const t = s.trim();
+      // dd/mm/aaaa -> aaaa-mm-ddT00:00:00Z
+      if (/^\d{2}\/\d{2}\/\d{4}$/.test(t)) {
+        const [dd, mm, yyyy] = t.split('/');
+        return new Date(`${yyyy}-${mm}-${dd}T00:00:00Z`).toISOString();
+      }
+      // yyyy-mm-dd -> yyyy-mm-ddT00:00:00Z
+      if (/^\d{4}-\d{2}-\d{2}$/.test(t)) {
+        return new Date(`${t}T00:00:00Z`).toISOString();
+      }
+      // cualquier otro formato: déjalo pasar, o conviértelo si tu backend lo tolera
+      return t;
+    };
+
+    const body = {
+      name: firstName || undefined,
+      lastName: rest.length ? rest.join(' ') : undefined,
+      phone: partial?.telefono || undefined,
+      address: partial?.direccion || undefined,
+      birthDate: normalizeBirthDate(partial?.fechaNacimiento),
+      circulationCard: partial?.tarjeta || undefined,
+      // email normalmente no se edita aquí; si tu API permite, añade:
+      // email: partial?.email || undefined,
+    };
+
+    // Limpia undefined para no sobreescribir con vacío
+    Object.keys(body).forEach((k) => body[k] === undefined && delete body[k]);
+    return body;
   };
 
-  // Función para cerrar sesión
+  // 👉 guardar cambios (PUT/PATCH según tu backend) + refetch
+  const saveProfile = useCallback(async (partial) => {
+    if (!profile.id) throw new Error('No hay ID de perfil para actualizar');
+    setLoading(true);
+    try {
+      const authToken =
+        (await AsyncStorage.getItem('authToken')) ||
+        (await AsyncStorage.getItem('userToken')) ||
+        token;
+
+      // Mapea campos de la app a los esperados por la API
+      const apiBody = toApiBody(partial);
+
+      const res = await fetch(`${API_BASE}/motoristas/${profile.id}`, {
+        method: 'PUT', // cambia a 'PATCH' si tu API así lo define
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...(authToken && { Authorization: `Bearer ${authToken}` }),
+        },
+        body: JSON.stringify(apiBody),
+      });
+
+      if (!res.ok) {
+        const err = await res.text().catch(() => '');
+        throw new Error(err || `HTTP ${res.status}`);
+      }
+
+      // ✅ Releer del servidor para mostrar lo recién guardado
+      await fetchProfile();
+      return true;
+    } finally {
+      setLoading(false);
+    }
+  }, [API_BASE, profile.id, token, fetchProfile]);
+
+  // 👉 cambiar avatar (puedes no usarlo si la foto es fija)
+  const changeAvatar = useCallback(async (imageAsset) => {
+    if (!profile.id) throw new Error('No hay ID de perfil para actualizar avatar');
+    setLoading(true);
+    try {
+      const authToken =
+        (await AsyncStorage.getItem('authToken')) ||
+        (await AsyncStorage.getItem('userToken')) ||
+        token;
+
+      const form = new FormData();
+      form.append('img', {
+        uri: imageAsset.uri,
+        name: imageAsset.fileName || 'avatar.jpg',
+        type: imageAsset.mimeType || 'image/jpeg',
+      });
+
+      const res = await fetch(`${API_BASE}/motoristas/${profile.id}/avatar`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          ...(authToken && { Authorization: `Bearer ${authToken}` }),
+          // NO pongas Content-Type; RN lo arma con boundary
+        },
+        body: form,
+      });
+
+      if (!res.ok) {
+        const err = await res.text().catch(() => '');
+        throw new Error(err || `HTTP ${res.status}`);
+      }
+
+      await fetchProfile();
+      return true;
+    } finally {
+      setLoading(false);
+    }
+  }, [API_BASE, profile.id, token, fetchProfile]);
+
   const logout = async () => {
     try {
       const success = await authLogout();
       if (success) {
-        console.log('Sesión cerrada correctamente');
-        // Aquí puedes agregar navegación si es necesario
-        // navigation.navigate('Login');
+        await AsyncStorage.multiRemove(['motoristaId', 'authToken', 'userToken', 'token']);
+        setProfile({
+          id: null, nombre: '', email: '', telefono: '', direccion: '',
+          fechaNacimiento: '', tarjeta: '', cargo: 'Motorista',
+          camion: 'Sin asignar', camionInfo: null, img: undefined,
+        });
       }
     } catch (error) {
       console.error('Error al cerrar sesión:', error);
     }
   };
 
-  // Cargar datos al montar el componente
   useEffect(() => {
-    fetchProfile();
-  }, []);
+    // cancela la petición anterior si cambia user/token o se desmonta
+    abortPrev();
+    if (user || token) fetchProfile(); else setLoading(false);
+    return () => abortPrev();
+  }, [user, token, fetchProfile]);
 
-  return {
-    profile,
-    loading,
-    fetchProfile,
-    logout
-  };
+  return { profile, loading, fetchProfile, saveProfile, changeAvatar, logout };
 };

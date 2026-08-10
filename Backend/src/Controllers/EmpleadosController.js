@@ -99,6 +99,48 @@ const validatePassword = (password) => {
 };
 
 /**
+ * Función para validar salario
+ * @param {number} salario - Salario a validar
+ * @returns {object} - {isValid: boolean, message: string}
+ */
+const validateSalario = (salario) => {
+    // Convertir a número si viene como string
+    const salarioNum = Number(salario);
+    
+    if (isNaN(salarioNum)) {
+        return {
+            isValid: false,
+            message: "El salario debe ser un número válido"
+        };
+    }
+    
+    if (salarioNum < 0) {
+        return {
+            isValid: false,
+            message: "El salario no puede ser negativo"
+        };
+    }
+    
+    // Salario mínimo en El Salvador (2024) es aproximadamente $365
+    if (salarioNum < 365) {
+        return {
+            isValid: false,
+            message: "El salario no puede ser menor al salario mínimo ($365)"
+        };
+    }
+    
+    // Límite razonable superior (opcional)
+    if (salarioNum > 100000) {
+        return {
+            isValid: false,
+            message: "El salario no puede exceder los $100,000"
+        };
+    }
+    
+    return { isValid: true, message: "" };
+};
+
+/**
  * Función para validar campos requeridos
  * @param {object} data - Datos a validar
  * @param {array} requiredFields - Campos requeridos
@@ -132,6 +174,33 @@ const formatDUI = (dui) => {
 const formatPhone = (phone) => {
     const numbers = phone.replace(/\D/g, '');
     return `${numbers.slice(0, 4)}-${numbers.slice(4)}`;
+};
+
+/**
+ * ✅ NUEVO: Normalización de campos tipo "enum"
+ * Esto evita errores como "Rol inválido" cuando el front manda:
+ * "Supervisor " (con espacio), "supervisor" (minúsculas), "SUPERVISOR", etc.
+ */
+const normalizeText = (v) => String(v ?? "").trim();
+
+const normalizeRol = (rol) => {
+    const r = normalizeText(rol).toLowerCase();
+    if (r === "operativo") return "Operativo";
+    if (r === "supervisor") return "Supervisor";
+    if (r === "coordinador") return "Coordinador";
+    return normalizeText(rol); // si viene raro, quedará raro y fallará en validación
+};
+
+const normalizePlanillaTipo = (planillaTipo) => {
+    const p = normalizeText(planillaTipo).toLowerCase();
+    if (p === "semanal") return "Semanal";
+    if (p === "quincenal") return "Quincenal";
+    return normalizeText(planillaTipo);
+};
+
+const normalizeCuentaDesactivada = (value, defaultValue = false) => {
+    if (value === undefined || value === null || value === "") return defaultValue;
+    return value === true || value === "true" || value === 1 || value === "1";
 };
 
 /**
@@ -181,27 +250,31 @@ const generarEmail = async (name, lastName, excludeId = null) => {
  */
 empleadosCon.get = async (req, res) => {
     try {
-        // Agregar paginación opcional
+        const soloActivos = String(req.query.soloActivos ?? "").toLowerCase() === "true";
+        // Agregar paginación opcional (desactivada por defecto para traer todo)
         const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 50;
-        const skip = (page - 1) * limit;
+        const limitQuery = req.query.limit ? parseInt(req.query.limit) : null;
 
-        // Validar parámetros de paginación
-        if (page < 1 || limit < 1 || limit > 100) {
-            return res.status(400).json({
-                success: false,
-                message: "Parámetros de paginación inválidos",
-                error: "La página debe ser >= 1 y el límite entre 1-100"
-            });
+        const query = soloActivos ? { cuentaDesactivada: { $ne: true } } : {};
+        let empleadosQuery = empleadosModel.find(query).select('-password').sort({ createdAt: -1 });
+
+        let limit = null;
+        if (limitQuery !== null) {
+            if (isNaN(limitQuery) || limitQuery < 1 || limitQuery > 1000) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Parámetros de paginación inválidos",
+                    error: "El límite debe ser entre 1 y 1000"
+                });
+            }
+            limit = limitQuery;
+            const skip = (page - 1) * limit;
+            empleadosQuery = empleadosQuery.skip(skip).limit(limit);
         }
 
         // Obtener empleados sin contraseñas y con conteo total
         const [empleados, totalEmpleados] = await Promise.all([
-            empleadosModel.find()
-                .select('-password') // Excluir contraseñas
-                .skip(skip)
-                .limit(limit)
-                .sort({ createdAt: -1 }),
+            empleadosQuery,
             empleadosModel.countDocuments()
         ]);
 
@@ -215,14 +288,22 @@ empleadosCon.get = async (req, res) => {
                         currentPage: page,
                         totalPages: 0,
                         totalEmpleados: 0,
-                        empleadosPerPage: limit
+                        empleadosPerPage: limit || empleados.length,
+                        hasNextPage: false,
+                        hasPrevPage: false
                     }
                 }
             });
         }
 
         // Calcular información de paginación
-        const totalPages = Math.ceil(totalEmpleados / limit);
+        let totalPages = 1;
+        let hasNextPage = false;
+        let hasPrevPage = page > 1;
+        if (limit !== null) {
+            totalPages = Math.ceil(totalEmpleados / limit);
+            hasNextPage = page < totalPages;
+        }
 
         res.status(200).json({
             success: true,
@@ -233,9 +314,9 @@ empleadosCon.get = async (req, res) => {
                     currentPage: page,
                     totalPages,
                     totalEmpleados,
-                    empleadosPerPage: limit,
-                    hasNextPage: page < totalPages,
-                    hasPrevPage: page > 1
+                    empleadosPerPage: limit !== null ? limit : empleados.length,
+                    hasNextPage,
+                    hasPrevPage
                 }
             }
         });
@@ -254,11 +335,33 @@ empleadosCon.get = async (req, res) => {
  */
 empleadosCon.post = async (req, res) => {
     try {
-        const { name, lastName, dui, birthDate, password, phone, address } = req.body;
+        const { 
+            name, 
+            lastName, 
+            email,
+            dui, 
+            birthDate, 
+            password, 
+            phone, 
+            address, 
+            salario, 
+            rol,
+            planillaTipo,  // ✅ Nuevo campo agregado
+            cuentaDesactivada
+        } = req.body;
+
+        /**
+         * ✅ NUEVO: normalizar antes de validar (aquí se arregla tu "Rol inválido")
+         */
+        const rolNormalizado = normalizeRol(rol);
+        const planillaTipoNormalizado = normalizePlanillaTipo(planillaTipo);
 
         // Validar campos requeridos
-        const requiredFields = ['name', 'lastName', 'dui', 'birthDate', 'password', 'phone', 'address'];
-        const validation = validateRequiredFields(req.body, requiredFields);
+        const requiredFields = ['name', 'lastName', 'dui', 'birthDate', 'password', 'phone', 'address', 'salario', 'rol', 'planillaTipo']; // ✅ Agregado a requeridos
+        const validation = validateRequiredFields(
+            { ...req.body, rol: rolNormalizado, planillaTipo: planillaTipoNormalizado },
+            requiredFields
+        );
         
         if (!validation.isValid) {
             return res.status(400).json({
@@ -266,6 +369,28 @@ empleadosCon.post = async (req, res) => {
                 message: "Faltan campos requeridos",
                 error: `Los siguientes campos son obligatorios: ${validation.missingFields.join(', ')}`,
                 missingFields: validation.missingFields
+            });
+        }
+
+        // Validar rol (ya normalizado)
+        const rolesPermitidos = ['Operativo', 'Supervisor', 'Coordinador'];
+        if (!rolesPermitidos.includes(rolNormalizado)) {
+            return res.status(400).json({
+                success: false,
+                message: "Rol inválido",
+                error: `El rol debe ser uno de los siguientes: ${rolesPermitidos.join(', ')}`,
+                received: rolNormalizado
+            });
+        }
+
+        // ✅ NUEVO: Validar planillaTipo (ya normalizado)
+        const planillasPermitidas = ['Semanal', 'Quincenal'];
+        if (!planillasPermitidas.includes(planillaTipoNormalizado)) {
+            return res.status(400).json({
+                success: false,
+                message: "Tipo de planilla inválido",
+                error: `El tipo de planilla debe ser uno de los siguientes: ${planillasPermitidas.join(', ')}`,
+                received: planillaTipoNormalizado
             });
         }
 
@@ -306,6 +431,16 @@ empleadosCon.post = async (req, res) => {
             });
         }
 
+        // Validar salario
+        const salarioValidation = validateSalario(salario);
+        if (!salarioValidation.isValid) {
+            return res.status(400).json({
+                success: false,
+                message: "Salario inválido",
+                error: salarioValidation.message
+            });
+        }
+
         // Validar longitud de campos de texto
         if (name.trim().length < 2 || name.trim().length > 50) {
             return res.status(400).json({
@@ -331,15 +466,21 @@ empleadosCon.post = async (req, res) => {
             });
         }
 
-        // Generar email automático
-        let email;
-        try {
-            email = await generarEmail(name, lastName);
-        } catch (emailError) {
+        // ✅ Validar email proporcionado por el usuario
+        if (!email || email.trim() === "") {
             return res.status(400).json({
                 success: false,
-                message: "Error al generar email",
-                error: emailError.message
+                message: "Email requerido",
+                error: "El correo electrónico es obligatorio"
+            });
+        }
+
+        const emailLimpio = email.trim().toLowerCase();
+        if (!validateEmail(emailLimpio)) {
+            return res.status(400).json({
+                success: false,
+                message: "Email inválido",
+                error: "Formato de correo electrónico no válido"
             });
         }
 
@@ -348,7 +489,7 @@ empleadosCon.post = async (req, res) => {
         const existingEmployee = await empleadosModel.findOne({
             $or: [
                 { dui: duiFormateado },
-                { email }
+                { email: emailLimpio }
             ]
         });
 
@@ -402,13 +543,17 @@ empleadosCon.post = async (req, res) => {
         const newEmpleado = new empleadosModel({
             name: name.trim(),
             lastName: lastName.trim(),
-            email,
+            email: emailLimpio,
             dui: duiFormateado,
-            birthDate: new Date(birthDate),
+            birthDate: birthDate || new Date(),
             password: hashedPassword,
             phone: formatPhone(phone),
             address: address.trim(),
-            img: imgUrl
+            salario: Number(salario),
+            rol: rolNormalizado, // ✅ guardado ya normalizado
+            planillaTipo: planillaTipoNormalizado,  // ✅ guardado ya normalizado
+            img: imgUrl,
+            cuentaDesactivada: normalizeCuentaDesactivada(cuentaDesactivada, false)
         });
 
         const empleadoGuardado = await newEmpleado.save();
@@ -426,6 +571,9 @@ empleadosCon.post = async (req, res) => {
                     birthDate: empleadoGuardado.birthDate,
                     phone: empleadoGuardado.phone,
                     address: empleadoGuardado.address,
+                    salario: empleadoGuardado.salario,
+                    rol: empleadoGuardado.rol,
+                    planillaTipo: empleadoGuardado.planillaTipo,  // ✅ Incluido en respuesta
                     img: empleadoGuardado.img
                 }
             }
@@ -490,7 +638,24 @@ empleadosCon.put = async (req, res) => {
             });
         }
 
-        const { name, lastName, dui, birthDate, password, phone, address } = req.body;
+        const { 
+            name, 
+            lastName,
+            email,
+            dui, 
+            birthDate, 
+            password, 
+            phone, 
+            address, 
+            salario, 
+            rol,
+            planillaTipo,  // ✅ Nuevo campo agregado
+            cuentaDesactivada
+        } = req.body;
+
+        // ✅ NUEVO: normalizar si vienen estos campos
+        const rolNormalizado = (rol !== undefined) ? normalizeRol(rol) : undefined;
+        const planillaTipoNormalizado = (planillaTipo !== undefined) ? normalizePlanillaTipo(planillaTipo) : undefined;
 
         // Validaciones específicas por campo si se proporcionan
         if (name && (name.trim().length < 2 || name.trim().length > 50)) {
@@ -544,12 +709,49 @@ empleadosCon.put = async (req, res) => {
             }
         }
 
+        if (salario !== undefined) {
+            const salarioValidation = validateSalario(salario);
+            if (!salarioValidation.isValid) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Salario inválido",
+                    error: salarioValidation.message
+                });
+            }
+        }
+
         if (address && (address.trim().length < 10 || address.trim().length > 200)) {
             return res.status(400).json({
                 success: false,
                 message: "Dirección inválida",
                 error: "La dirección debe tener entre 10 y 200 caracteres"
             });
+        }
+
+        // Validar rol si se proporciona (normalizado)
+        if (rolNormalizado !== undefined) {
+            const rolesPermitidos = ['Operativo', 'Supervisor', 'Coordinador'];
+            if (!rolesPermitidos.includes(rolNormalizado)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Rol inválido",
+                    error: `El rol debe ser uno de los siguientes: ${rolesPermitidos.join(', ')}`,
+                    received: rolNormalizado
+                });
+            }
+        }
+
+        // ✅ NUEVO: Validar planillaTipo si se proporciona (normalizado)
+        if (planillaTipoNormalizado !== undefined) {
+            const planillasPermitidas = ['Semanal', 'Quincenal'];
+            if (!planillasPermitidas.includes(planillaTipoNormalizado)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Tipo de planilla inválido",
+                    error: `El tipo de planilla debe ser uno de los siguientes: ${planillasPermitidas.join(', ')}`,
+                    received: planillaTipoNormalizado
+                });
+            }
         }
 
         // Verificar duplicados si se están actualizando DUI
@@ -576,23 +778,45 @@ empleadosCon.put = async (req, res) => {
         if (name) datosActualizados.name = name.trim();
         if (lastName) datosActualizados.lastName = lastName.trim();
         if (dui) datosActualizados.dui = formatDUI(dui);
-        if (birthDate) datosActualizados.birthDate = new Date(birthDate);
+        if (birthDate) datosActualizados.birthDate = birthDate;
         if (phone) datosActualizados.phone = formatPhone(phone);
         if (address !== undefined) datosActualizados.address = address.trim();
+        if (salario !== undefined) datosActualizados.salario = Number(salario);
+        if (rolNormalizado !== undefined) datosActualizados.rol = rolNormalizado;
+        if (planillaTipoNormalizado !== undefined) datosActualizados.planillaTipo = planillaTipoNormalizado;
+        if (cuentaDesactivada !== undefined) {
+            datosActualizados.cuentaDesactivada = normalizeCuentaDesactivada(
+                cuentaDesactivada,
+                empleadoExistente.cuentaDesactivada === true
+            );
+        }
 
-        // Generar nuevo email si se proporcionan nombre o apellido
-        if (name || lastName) {
-            try {
-                const nombreFinal = name || empleadoExistente.name;
-                const apellidoFinal = lastName || empleadoExistente.lastName;
-                datosActualizados.email = await generarEmail(nombreFinal, apellidoFinal, id);
-            } catch (emailError) {
+        // ✅ Actualizar email si se proporciona
+        if (email && email.trim() !== "") {
+            const emailLimpio = email.trim().toLowerCase();
+            if (!validateEmail(emailLimpio)) {
                 return res.status(400).json({
                     success: false,
-                    message: "Error al generar email",
-                    error: emailError.message
+                    message: "Email inválido",
+                    error: "Formato de correo electrónico no válido"
                 });
             }
+            
+            // Verificar que el nuevo email no esté duplicado (excluyendo el empleado actual)
+            const emailDuplicado = await empleadosModel.findOne({
+                email: emailLimpio,
+                _id: { $ne: id }
+            });
+            
+            if (emailDuplicado) {
+                return res.status(409).json({
+                    success: false,
+                    message: "Email duplicado",
+                    error: "Ya existe otro empleado con este correo electrónico"
+                });
+            }
+            
+            datosActualizados.email = emailLimpio;
         }
 
         // Manejo de imagen si se proporciona
@@ -709,3 +933,13 @@ empleadosCon.delete = async (req, res) => {
 };
 
 export default empleadosCon;
+
+/**
+ * Registrar nuevo empleado
+ * POST /empleados
+ */
+
+/**
+ * Actualizar empleado existente
+ * PUT /empleados/:id
+ */

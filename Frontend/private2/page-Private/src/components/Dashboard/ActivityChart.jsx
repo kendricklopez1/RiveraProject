@@ -32,7 +32,7 @@ const ActivityChart = () => {
       console.log(`📊 Obteniendo estadísticas para período: ${tipo}`);
       
       const res = await axios.get(
-        `https://riveraproject-5.onrender.com/api/viajes/trip-stats?periodo=${tipo}`,
+        `https://riveraproject-production-933e.up.railway.app/api/viajes/trip-stats?periodo=${tipo}`,
         {
           timeout: 10000, // 10 segundos de timeout
           headers: {

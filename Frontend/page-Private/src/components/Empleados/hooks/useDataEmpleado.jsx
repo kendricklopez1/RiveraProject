@@ -1,6 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { config } from "../../../config";
 import axios from "axios";
+import { useAuth } from '../../../Context/authContext';
+import Swal from 'sweetalert2';
+
+const API_URL = config.api.API_URL;
 
 const useDataEmpleado = () => {
   // Estados principales
@@ -24,22 +29,50 @@ const useDataEmpleado = () => {
   
   const navigate = useNavigate();
 
-  // Función para cargar empleados (CORREGIDA)
+  // ✅ Helper: normalizar empleado con nuevos campos
+  const normalizeEmpleado = (empleado, index = 0) => {
+    return {
+      ...empleado,
+
+      // IDs
+      _id: empleado._id || empleado.id || `temp-${index}`,
+
+      // Campos base
+      name: empleado.name || '',
+      lastName: empleado.lastName || '',
+      email: empleado.email || '',
+      dui: empleado.dui || '',
+      birthDate: empleado.birthDate || null,
+      phone: empleado.phone || '',
+      address: empleado.address || '',
+      img: empleado.img || null,
+
+      // ✅ NUEVOS CAMPOS (compatibles con posibles nombres anteriores)
+      salario: empleado.salario ?? empleado.salary ?? 0,
+      planillaTipo: (empleado.planillaTipo || '').toString(),
+      rol: (empleado.rol || '').toString(),
+      cuentaDesactivada: empleado.cuentaDesactivada === true,
+
+      // Timestamps (si existen)
+      createdAt: empleado.createdAt || null,
+      updatedAt: empleado.updatedAt || null,
+    };
+  };
+
+  // Función para cargar empleados (ACTUALIZADA)
   const fetchEmpleados = async () => {
     try {
       setLoading(true);
       setError(null);
       
       console.log('🚀 Iniciando petición a la API de empleados...');
-      
-      const response = await axios.get('https://riveraproject-5.onrender.com/api/empleados');
+      const response = await axios.get(`${API_URL}/empleados`);
       
       console.log('📡 Status de la respuesta:', response.status);
       console.log('📋 Datos recibidos completos:', response.data);
-      console.log('📋 Tipo de datos recibidos:', typeof response.data);
-      
+
       const responseData = response.data;
-      
+
       // Manejar diferentes estructuras de respuesta
       let empleadosArray = [];
       
@@ -47,18 +80,16 @@ const useDataEmpleado = () => {
         // Si la respuesta es directamente un array
         empleadosArray = responseData;
         console.log('✅ Datos son un array directo');
-      } else if (responseData && responseData.data && Array.isArray(responseData.data.empleados)) {
-        // Tu API devuelve: { data: { empleados: [...] } }
+      } else if (responseData?.data?.empleados && Array.isArray(responseData.data.empleados)) {
+        // ✅ Tu API: { success, message, data: { empleados: [...] } }
         empleadosArray = responseData.data.empleados;
         console.log('✅ Datos encontrados en data.empleados');
-      } else if (responseData && Array.isArray(responseData.empleados)) {
-        // Si está directamente en empleados
+      } else if (Array.isArray(responseData?.empleados)) {
         empleadosArray = responseData.empleados;
         console.log('✅ Datos encontrados en empleados');
-      } else if (responseData && Array.isArray(responseData.data)) {
-        // Si está en data como array
+      } else if (Array.isArray(responseData?.data)) {
         empleadosArray = responseData.data;
-        console.log('✅ Datos encontrados en data');
+        console.log('✅ Datos encontrados en data (array)');
       } else {
         console.warn('⚠️ Formato de datos no esperado:', responseData);
         console.warn('⚠️ Estructura recibida:', Object.keys(responseData || {}));
@@ -66,50 +97,26 @@ const useDataEmpleado = () => {
       }
 
       console.log(`📊 Cantidad de empleados encontrados: ${empleadosArray.length}`);
-      
-      if (empleadosArray.length === 0) {
-        console.log('⚠️ No se encontraron empleados en la respuesta');
-      } else {
-        console.log('📋 Primeros empleados:', empleadosArray.slice(0, 2));
-      }
 
-      // Normalizar los datos de empleados
-      const normalizedEmpleados = empleadosArray.map((empleado, index) => {
-        console.log(`🔄 Normalizando empleado ${index + 1}:`, empleado);
-        
-        return {
-          ...empleado,
-          // Asegurar que todos los campos existan
-          name: empleado.name || '',
-          lastName: empleado.lastName || '',
-          email: empleado.email || '',
-          dui: empleado.dui || '',
-          birthDate: empleado.birthDate || null,
-          phone: empleado.phone || '',
-          address: empleado.address || '',
-          img: empleado.img || null,
-          _id: empleado._id || empleado.id || `temp-${index}`
-        };
-      });
+      // ✅ Normalizar con nuevos campos
+      const normalizedEmpleados = empleadosArray.map((emp, idx) => normalizeEmpleado(emp, idx));
 
-      console.log("✅ Empleados normalizados:", normalizedEmpleados);
+      console.log("✅ Empleados normalizados:", normalizedEmpleados.slice(0, 2));
       setEmpleados(normalizedEmpleados);
       setError(null);
       
     } catch (error) {
       console.error('❌ Error detallado:', error);
-      console.error('❌ Tipo de error:', error.name);
-      console.error('❌ Mensaje de error:', error.message);
-      
-      // Verificar si es un error de red
-      if (error.message.includes('Network') || error.code === 'ERR_NETWORK') {
-        setError('No se puede conectar al servidor. Verifica que esté ejecutándose en https://riveraproject-5.onrender.com');
+
+      if (error.message?.includes('Network') || error.code === 'ERR_NETWORK') {
+        setError('No se puede conectar al servidor. Verifica que el backend esté corriendo y que la URL sea correcta.');
       } else if (error.response) {
         setError(`Error del servidor: ${error.response.status} - ${error.response.data?.message || 'Error desconocido'}`);
       } else {
         setError(`Error al cargar empleados: ${error.message}`);
       }
-      setEmpleados([]); // Asegurar que siempre sea un array
+
+      setEmpleados([]);
     } finally {
       setLoading(false);
       console.log('🏁 Carga de empleados finalizada');
@@ -121,19 +128,43 @@ const useDataEmpleado = () => {
     fetchEmpleados();
   }, []);
 
-  // Filtrar empleados - WITH SAFETY CHECK
-  const filterEmpleados = Array.isArray(empleados) ? empleados.filter((empleado) => 
-    [empleado.name, empleado.lastName, empleado.dui, empleado.email]
-    .join(' ')
-    .toLowerCase()
-    .includes(searchTerm.toLowerCase())
-  ) : [];
+  // ✅ Filtrar empleados (incluye rol/planillaTipo/salario)
+  const filterEmpleados = Array.isArray(empleados)
+    ? empleados.filter((empleado) => {
+        const haystack = [
+          empleado.name,
+          empleado.lastName,
+          empleado.dui,
+          empleado.email,
+          empleado.rol,
+          empleado.planillaTipo,
+          String(empleado.salario ?? ''),
+        ]
+          .join(' ')
+          .toLowerCase();
+
+        return haystack.includes(searchTerm.toLowerCase());
+      })
+    : [];
 
   // Navegación
+  const { user } = useAuth();
+  const isAdmin = user?.userType === 'Administrador';
+
   const handleContinue = (e) => {
     e.preventDefault();
+    if (!isAdmin) {
+      Swal.fire({
+        title: 'Acceso restringido',
+        html: 'No tienes permisos para crear empleados. Contacta a un administrador.',
+        icon: 'info',
+        confirmButtonText: 'Entendido',
+        confirmButtonColor: '#2563eb'
+      });
+      return;
+    }
     navigate('/empleados/agregarEmployee');
-  };
+  }; 
 
   // Manejo de opciones
   const handleOptionsClick = (e) => {
@@ -142,11 +173,33 @@ const useDataEmpleado = () => {
   };
 
   const handleEdit = () => {
+    if (!isAdmin) {
+      Swal.fire({
+        title: 'Acceso restringido',
+        html: 'No tienes permisos para editar empleados. Contacta a un administrador.',
+        icon: 'info',
+        confirmButtonText: 'Entendido',
+        confirmButtonColor: '#2563eb'
+      });
+      setShowAlert(false);
+      return;
+    }
     setShowAlert(false);
     setShowEditAlert(true);
-  };
+  }; 
 
   const handleDelete = () => {
+    if (!isAdmin) {
+      Swal.fire({
+        title: 'Acceso restringido',
+        html: 'No tienes permisos para eliminar empleados. Contacta a un administrador.',
+        icon: 'info',
+        confirmButtonText: 'Entendido',
+        confirmButtonColor: '#2563eb'
+      });
+      setShowAlert(false);
+      return;
+    }
     setShowAlert(false);
     setShowConfirmDelete(true);
   };
@@ -155,17 +208,24 @@ const useDataEmpleado = () => {
   const confirmDelete = async () => {
     setShowConfirmDelete(false);
     try {
-      console.log(`🗑️ Eliminando empleado ${selectedEmpleados._id}`);
-      await axios.delete(`https://riveraproject-5.onrender.com/api/empleados/${selectedEmpleados._id}`);
+      if (!isAdmin) {
+        Swal.fire({
+          title: 'Acceso restringido',
+          html: 'No tienes permisos para eliminar empleados. Contacta a un administrador.',
+          icon: 'info',
+          confirmButtonText: 'Entendido',
+          confirmButtonColor: '#2563eb'
+        });
+        return;
+      }
+
+      console.log(`🗑️ Eliminando empleado ${selectedEmpleados?._id}`);
+      await axios.delete(`${API_URL}/empleados/${selectedEmpleados._id}`);
       
-      // Asegurar que empleados es un array antes de filtrar
-      setEmpleados(prevEmpleados => 
-        Array.isArray(prevEmpleados) 
-          ? prevEmpleados.filter(emp => emp._id !== selectedEmpleados._id)
-          : []
+      setEmpleados(prev =>
+        Array.isArray(prev) ? prev.filter(emp => emp._id !== selectedEmpleados._id) : []
       );
-      
-      console.log("✅ Empleado eliminado:", selectedEmpleados);
+
       setShowDetailView(false);
       setSelectedEmpleados(null);
       setSuccessType('delete');
@@ -180,147 +240,110 @@ const useDataEmpleado = () => {
     setShowConfirmDelete(false);
   };
 
-  // FUNCIÓN HANDLESAVEEDIT MEJORADA PARA ACTUALIZACIÓN INSTANTÁNEA
+  // ✅ handleSaveEdit actualizado para tu respuesta del backend
   const handleSaveEdit = async (formData) => {
-    // VALIDACIÓN CRÍTICA - Verificar empleado seleccionado
-    if (!selectedEmpleados) {
-      console.error('❌ No hay empleado seleccionado');
+    if (!selectedEmpleados?._id) {
       setError('No hay empleado seleccionado para actualizar');
       return;
     }
-    
-    if (!selectedEmpleados._id) {
-      console.error('❌ El empleado seleccionado no tiene ID:', selectedEmpleados);
-      setError('El empleado seleccionado no tiene un ID válido');
+
+    if (!isAdmin) {
+      Swal.fire({
+        title: 'Acceso restringido',
+        html: 'No tienes permisos para editar empleados. Contacta a un administrador.',
+        icon: 'info',
+        confirmButtonText: 'Entendido',
+        confirmButtonColor: '#2563eb'
+      });
       return;
     }
-    
-    console.log('🎯 Empleado ANTES de actualizar:', selectedEmpleados);
-    
+
     // Verificar que el FormData no esté vacío
-    let hasData = false;
-    for (let pair of formData.entries()) {
-      hasData = true;
-      break;
-    }
-    
+    const hasData = !formData.entries().next().done;
     if (!hasData) {
-      console.error('❌ No hay datos para actualizar');
       setError('No hay cambios para guardar');
       return;
     }
-    
-    // Activar estado de carga
-    setUploading(true);
-    
-    try {
-      // Log detallado de lo que se está enviando
-      console.log('📤 Enviando actualización a:', `https://riveraproject-5.onrender.com/api/empleados/${selectedEmpleados._id}`);
 
-      // Realizar la actualización
+    setUploading(true);
+
+    try {
+      console.log('📤 Enviando actualización a:', `${API_URL}/empleados/${selectedEmpleados._id}`);
+
       const response = await axios.put(
-        `https://riveraproject-5.onrender.com/api/empleados/${selectedEmpleados._id}`, 
+        `${API_URL}/empleados/${selectedEmpleados._id}`,
         formData,
+        { headers: { 'Content-Type': 'multipart/form-data' } }
+      );
+
+      console.log("✅ Respuesta servidor:", response.data);
+
+      // ✅ Tu backend: { success, message, data: { empleado: {...} } }
+      const serverEmpleado =
+        response.data?.data?.empleado ||
+        response.data?.empleado ||
+        response.data?.data ||
+        response.data;
+
+      const normalizedFromServer = normalizeEmpleado(serverEmpleado, 0);
+
+      // ✅ Combinar para no perder campos que el server no devuelva
+      const fullyUpdatedEmployee = normalizeEmpleado(
         {
-          headers: {
-            'Content-Type': 'multipart/form-data',
-          },
-        }
+          ...selectedEmpleados,
+          ...normalizedFromServer,
+          _id: selectedEmpleados._id,
+        },
+        0
       );
-      
-      console.log("✅ Respuesta COMPLETA del servidor:", response.data);
-      
-      // Extraer datos del servidor
-      const updatedEmployeeFromServer = response.data.empleado || response.data.data || response.data;
-      
-      // 🎯 CRÍTICO: Combinar datos del servidor con datos existentes para preservar campos
-      const fullyUpdatedEmployee = {
-        // Empezar con los datos originales para preservar TODO
-        ...selectedEmpleados,
-        // Sobrescribir SOLO con los datos que vienen del servidor
-        ...updatedEmployeeFromServer,
-        // Asegurar que estos campos críticos NO se pierdan
-        _id: selectedEmpleados._id,
-        dui: selectedEmpleados.dui || updatedEmployeeFromServer.dui,
-        birthDate: selectedEmpleados.birthDate || updatedEmployeeFromServer.birthDate,
-        // Si el servidor no devuelve ciertos campos, mantener los originales
-        email: updatedEmployeeFromServer.email || selectedEmpleados.email,
-        name: updatedEmployeeFromServer.name || selectedEmpleados.name,
-        lastName: updatedEmployeeFromServer.lastName || selectedEmpleados.lastName,
-        phone: updatedEmployeeFromServer.phone || selectedEmpleados.phone,
-        address: updatedEmployeeFromServer.address || selectedEmpleados.address,
-        img: updatedEmployeeFromServer.img || selectedEmpleados.img
-      };
-      
-      console.log("✅ Empleado COMBINADO final:", fullyUpdatedEmployee);
-      
-      // 🚀 ACTUALIZACIÓN INMEDIATA - Primero actualizar selectedEmpleados
+
+      // Actualización instantánea
       setSelectedEmpleados(fullyUpdatedEmployee);
-      
-      // Después actualizar la lista de empleados
-      setEmpleados(prevEmpleados => 
-        Array.isArray(prevEmpleados)
-          ? prevEmpleados.map(emp => 
-              emp._id === selectedEmpleados._id 
-                ? fullyUpdatedEmployee
-                : emp
-            )
-          : [fullyUpdatedEmployee]
-      );
-      
-      console.log("✅ ACTUALIZACIÓN INSTANTÁNEA COMPLETADA");
-      
-      // Cerrar el modal y mostrar éxito
+      setEmpleados(prev => {
+        if (!Array.isArray(prev)) {
+          return [fullyUpdatedEmployee];
+        }
+        return prev.map(emp => {
+          if (emp._id === selectedEmpleados._id) {
+            return fullyUpdatedEmployee;
+          }
+          return emp;
+        });
+      });
+
       setShowEditAlert(false);
       setSuccessType('edit');
       setShowSuccessAlert(true);
-      
+
     } catch (error) {
-      console.error("❌ Error completo al actualizar empleado:", error);
-      console.error("❌ Response data:", error.response?.data);
-      console.error("❌ Response status:", error.response?.status);
-      
-      let errorMessage = 'Error al actualizar el empleado';
-      
+      console.error("❌ Error al actualizar empleado:", error);
+
+      let errorMessage;
       if (error.response) {
         errorMessage = `Error ${error.response.status}: ${error.response.data?.message || 'Error del servidor'}`;
       } else if (error.request) {
         errorMessage = 'No se pudo conectar con el servidor';
       } else {
-        errorMessage = error.message;
+        errorMessage = error.message || 'Error al actualizar el empleado';
       }
-      
       setError(errorMessage);
+
     } finally {
-      // IMPORTANTE: Siempre desactivar el estado de carga
       setUploading(false);
     }
   };
 
   // Cerrar modales
-  const closeAlert = () => {
-    setShowAlert(false);
-  };
+  const closeAlert = () => setShowAlert(false);
+  const closeSuccessAlert = () => setShowSuccessAlert(false);
+  const closeEditAlert = () => setShowEditAlert(false);
 
-  const closeSuccessAlert = () => {
-    setShowSuccessAlert(false);
-  };
-
-  const closeEditAlert = () => {
-    setShowEditAlert(false);
-  };
-
-  // Seleccionar empleado - CON VALIDACIÓN
+  // Seleccionar empleado
   const selectEmpleado = (empleado) => {
-    console.log('👤 Empleado seleccionado:', empleado);
-    console.log('👤 ID del empleado:', empleado?._id);
-    
-    if (!empleado || !empleado._id) {
-      console.error('❌ Empleado inválido seleccionado');
+    if (!empleado?._id) {
       setError('Empleado inválido seleccionado');
       return;
     }
-    
     setSelectedEmpleados(empleado);
     setShowDetailView(true);
   };
@@ -331,7 +354,7 @@ const useDataEmpleado = () => {
     setSelectedEmpleados(null);
   };
 
-  // Refrescar datos (usa la función fetchEmpleados)
+  // Refrescar datos
   const refreshEmpleados = async () => {
     console.log('🔄 Refrescando lista de empleados...');
     await fetchEmpleados();
@@ -341,7 +364,6 @@ const useDataEmpleado = () => {
   const getStats = () => {
     const empleadosArray = Array.isArray(empleados) ? empleados : [];
     const filteredArray = Array.isArray(filterEmpleados) ? filterEmpleados : [];
-    
     return {
       total: empleadosArray.length,
       filtered: filteredArray.length,
@@ -349,26 +371,9 @@ const useDataEmpleado = () => {
     };
   };
 
-  // Efecto para debugging en desarrollo
+  // Debug: selectedEmpleados
   useEffect(() => {
-    if (process.env.NODE_ENV === 'development') {
-      console.log('📊 Estado actual de empleados:', {
-        count: empleados.length,
-        loading,
-        error,
-        hasData: empleados.length > 0,
-        empleados: empleados.slice(0, 2) // Solo mostrar los primeros 2
-      });
-    }
-  }, [empleados, loading, error]);
-
-  // Efecto para monitorear selectedEmpleados
-  useEffect(() => {
-    console.log('🔍 Estado de selectedEmpleados cambió:', {
-      empleado: selectedEmpleados,
-      tieneId: selectedEmpleados?._id,
-      id: selectedEmpleados?._id
-    });
+    console.log('🔍 selectedEmpleados:', selectedEmpleados);
   }, [selectedEmpleados]);
 
   return {
@@ -386,7 +391,7 @@ const useDataEmpleado = () => {
     showEditAlert,
     successType,
     filterEmpleados,
-    uploading, // Estado para el botón de actualizar
+    uploading,
 
     // Setters
     setSearchTerm,
@@ -408,8 +413,8 @@ const useDataEmpleado = () => {
     selectEmpleado,
     closeDetailView,
     refreshEmpleados,
-    fetchEmpleados, // Exportar para usar en otros lugares si necesitas
-    
+    fetchEmpleados,
+
     // Utilidades
     stats: getStats()
   };

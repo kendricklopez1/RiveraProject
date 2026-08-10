@@ -1,281 +1,280 @@
-import React, { useState, useEffect } from 'react';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { createStackNavigator } from '@react-navigation/stack';
-import Icon from 'react-native-vector-icons/MaterialIcons';
-import { useAuth } from '../Context/authContext';
+// Frontend/Movil-Empleado/src/navigation/AppNavigator.js
+import React, { useState, useEffect, useMemo } from "react";
+import { Text, Platform, useWindowDimensions } from "react-native";
+import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { createStackNavigator } from "@react-navigation/stack";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAuth } from "../Context/authContext";
 
-import InicioScreen from '../screens/InicioScreen';
-import ViajesScreen from '../screens/ViajesScreen';
-import PerfilScreen from '../screens/PerfilScreen';
-import InfoViajeScreen from '../screens/InfoViajeScreen';
-import InicioSesionScreen from '../screens/InicioSesionScreen';
+import InicioScreen from "../screens/InicioScreen";
+import ViajesScreen from "../screens/ViajesScreen";
+import PerfilScreen from "../screens/PerfilScreen";
+import InfoViajeScreen from "../screens/InfoViajeScreen";
+import InicioSesionScreen from "../screens/InicioSesionScreen";
 
-// 🆕 IMPORTAR TU PANTALLA DE CARGA AQUÍ
-import PremiumLoadingScreen from '../screens/splashScreens'; // O CreativeTruckLoading
+import CamionProfileScreen from "../screens/CamionProfileScreen";
 
-// Pantallas de recuperación
-import elegirMetodoRecuperacionScreen from '../screens/elegirMetodoRecuperacionScreen';
-import RecuperacionTelefonoScreen from '../screens/RecuperacionTelefonoScreens';
-import RecuperacionScreen from '../screens/RecuperacionScreen';
-import Recuperacion2Scereen from '../screens/Recuepracion2Screen';
-import Recuperacion3 from '../screens/Recuperacion3';
-import Recuperacion4 from '../screens/Recuperacion4';
-import Recuperacion5 from '../screens/Recuperacion5';
+import PremiumLoadingScreen from "../screens/splashScreens";
+import SplashScreen2 from "../screens/SplashScreen2";
 
-// Pantallas de onboarding
-import OnboardingScreen1 from '../screens/pantallacarga1';
-import OnboardingScreen2 from '../screens/pantallacarga2';
-import OnboardingScreen3 from '../screens/pantallacarga3';
+import elegirMetodoRecuperacionScreen from "../screens/elegirMetodoRecuperacionScreen";
+import RecuperacionTelefonoScreen from "../screens/RecuperacionTelefonoScreens";
+import RecuperacionScreen from "../screens/RecuperacionScreen";
+import Recuperacion2Scereen from "../screens/Recuepracion2Screen";
+import Recuperacion3 from "../screens/Recuperacion3";
+import Recuperacion4 from "../screens/Recuperacion4";
+import Recuperacion5 from "../screens/Recuperacion5";
+
+import OnboardingScreen1 from "../screens/pantallacarga1";
+import OnboardingScreen2 from "../screens/pantallacarga2";
+import OnboardingScreen3 from "../screens/pantallacarga3";
+
+import EditProfileScreen from "../screens/EditProfileScreen";
 
 const Tab = createBottomTabNavigator();
 const Stack = createStackNavigator();
 
-// Navegador de pestañas principal
+/* =========================
+   ICONOS - FUNCIÓN SIMPLE
+========================= */
+const getIconForRoute = (routeName) => {
+  const icons = {
+    "Inicio": "🏠",
+    "Viajes": "🚚",
+    "Camion": "🚛",
+    "Perfil": "👤"
+  };
+  return icons[routeName] || "❓";
+};
+
+/* =========================
+   Tab Navigator - SIMPLIFICADO Y ROBUSTO
+========================= */
 const TabNavigator = () => {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+
+  // ✅ Calcular escala de forma segura
+  const scale = useMemo(() => {
+    if (!width || width <= 0) return 1;
+    if (width <= 340) return 0.9;
+    if (width <= 380) return 0.95;
+    if (width >= 430) return 1.05;
+    return 1;
+  }, [width]);
+
+  // ✅ Calcular dimensiones del tab bar
+  const tabBarDimensions = useMemo(() => {
+    const safeBottom = Math.max(insets.bottom || 0, 0);
+    const iconSize = Math.round(24 * scale);
+    const iconFocusedSize = Math.round(28 * scale);
+    const labelSize = Math.max(10, Math.round(12 * scale));
+    
+    const paddingTop = Math.round(10 * scale);
+    const paddingBottom = Platform.OS === "android" 
+      ? Math.round(8 * scale)
+      : Math.max(safeBottom, Math.round(8 * scale));
+    
+    const baseHeight = Math.round(62 * scale);
+    const totalHeight = baseHeight + paddingBottom;
+
+    return {
+      iconSize,
+      iconFocusedSize,
+      labelSize,
+      paddingTop,
+      paddingBottom,
+      totalHeight,
+    };
+  }, [scale, insets.bottom]);
+
   return (
     <Tab.Navigator
-      screenOptions={({ route }) => ({
-        tabBarIcon: ({ focused, color, size }) => {
-          let iconName;
-          switch (route.name) {
-            case 'Inicio':
-              iconName = 'home';
-              break;
-            case 'Viajes':
-              iconName = 'local-shipping';
-              break;
-            case 'Perfil':
-              iconName = 'person';
-              break;
-            default:
-              iconName = 'help';
-          }
-          return <Icon name={iconName} size={size} color={color} />;
-        },
-        tabBarActiveTintColor: '#4CAF50',
-        tabBarInactiveTintColor: '#999',
-        headerShown: false,
-        tabBarStyle: {
-          backgroundColor: '#fff',
-          borderTopWidth: 1,
-          borderTopColor: '#eee',
-          paddingBottom: 5,
-          height: 60,
-          elevation: 8,
-          shadowOffset: { width: 0, height: -2 },
-          shadowOpacity: 0.1,
-          shadowRadius: 4,
-        },
-        tabBarLabelStyle: {
-          fontSize: 12,
-          fontWeight: '500',
-        },
-      })}
       initialRouteName="Inicio"
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        tabBarHideOnKeyboard: true,
+        
+        // ✅ ICON RENDERER - Simple y seguro
+        tabBarIcon: ({ focused }) => {
+          const size = focused 
+            ? tabBarDimensions.iconFocusedSize 
+            : tabBarDimensions.iconSize;
+          const emoji = getIconForRoute(route.name);
+          
+          return (
+            <Text style={{ 
+              fontSize: size, 
+              lineHeight: size + 2 
+            }}>
+              {emoji}
+            </Text>
+          );
+        },
+
+        tabBarActiveTintColor: "#4CAF50",
+        tabBarInactiveTintColor: "#9E9E9E",
+
+        tabBarStyle: {
+          backgroundColor: "#FFFFFF",
+          borderTopWidth: 0,
+          paddingTop: tabBarDimensions.paddingTop,
+          paddingBottom: tabBarDimensions.paddingBottom,
+          height: tabBarDimensions.totalHeight,
+          
+          elevation: 25,
+          shadowOffset: { width: 0, height: -6 },
+          shadowOpacity: 0.2,
+          shadowRadius: 12,
+          shadowColor: "#000000",
+
+          position: "absolute",
+          bottom: 0,
+          left: 0,
+          right: 0,
+
+          borderTopLeftRadius: 25,
+          borderTopRightRadius: 25,
+          borderWidth: 1,
+          borderColor: "rgba(0,0,0,0.05)",
+
+          overflow: Platform.OS === "android" ? "hidden" : "visible",
+        },
+
+        tabBarLabelStyle: {
+          fontSize: tabBarDimensions.labelSize,
+          fontWeight: "700",
+          letterSpacing: 0.3,
+          marginTop: 4,
+        },
+
+        tabBarItemStyle: {
+          paddingVertical: Math.max(4, Math.round(6 * scale)),
+          borderRadius: 12,
+          marginHorizontal: Math.max(4, Math.round(6 * scale)),
+          backgroundColor: "transparent",
+        },
+
+        tabBarAllowFontScaling: false,
+      })}
     >
+      <Tab.Screen name="Inicio" component={InicioScreen} />
+      <Tab.Screen name="Viajes" component={ViajesScreen} />
       <Tab.Screen 
-        name="Inicio" 
-        component={InicioScreen}
-        options={{
-          tabBarLabel: 'Inicio',
-        }}
+        name="Camion" 
+        component={CamionProfileScreen}
+        options={{ tabBarLabel: "Camión" }}
       />
-      <Tab.Screen 
-        name="Viajes" 
-        component={ViajesScreen}
-        options={{
-          tabBarLabel: 'Viajes',
-          tabBarBadge: null,
-        }}
-      />
-      <Tab.Screen 
-        name="Perfil" 
-        component={PerfilScreen}
-        options={{
-          tabBarLabel: 'Perfil',
-        }}
-      />
+      <Tab.Screen name="Perfil" component={PerfilScreen} />
     </Tab.Navigator>
   );
 };
 
-// Componente principal del navegador
+/* =========================
+   App Navigator
+========================= */
 const AppNavigator = () => {
-  const { isAuthenticated, hasCompletedOnboarding, isLoading } = useAuth();
-  
-  // 🆕 ESTADO PARA CONTROLAR LA PANTALLA DE CARGA INICIAL
-  const [showInitialLoading, setShowInitialLoading] = useState(true);
-  
-  console.log('🔄 AppNavigator render:', { 
-    isAuthenticated, 
-    hasCompletedOnboarding, 
+  const {
+    isAuthenticated,
+    hasCompletedOnboarding,
     isLoading,
-    showInitialLoading
-  });
+    showPostLoginSplash,
+    setShowPostLoginSplash,
+  } = useAuth();
 
-  // 🆕 EFECTO PARA OCULTAR LA PANTALLA DE CARGA DESPUÉS DE UN TIEMPO
+  const [showInitialLoading, setShowInitialLoading] = useState(true);
+
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setShowInitialLoading(false);
-    }, 3000); // 3 segundos - ajusta según necesites
-
+    const timer = setTimeout(() => setShowInitialLoading(false), 3000);
     return () => clearTimeout(timer);
   }, []);
 
-  // 🆕 MOSTRAR PANTALLA DE CARGA INICIAL PRIMERO
+  // ✅ LOADING INICIAL
   if (showInitialLoading) {
-    console.log('🚚 Mostrando pantalla de carga inicial...');
     return (
-      <PremiumLoadingScreen 
+      <PremiumLoadingScreen
         message="Carga patita"
         subtitle="Iniciando tu experiencia..."
       />
     );
   }
-  
-  // Mostrar loading del contexto si está cargando
+
+  // ✅ LOADING DE AUTENTICACIÓN
   if (isLoading) {
-    console.log('⏳ Mostrando loading del contexto...');
     return (
-      <PremiumLoadingScreen 
+      <PremiumLoadingScreen
         message="Carga patita"
         subtitle="Verificando sesión..."
       />
     );
   }
-  
-  // 1️⃣ SI NO ESTÁ AUTENTICADO: Mostrar pantallas de login
+
+  // ✅ NO AUTENTICADO
   if (!isAuthenticated) {
-    console.log('🔐 Mostrando navegador de autenticación');
     return (
       <Stack.Navigator 
         screenOptions={{ 
-          headerShown: false,
-          cardStyle: { backgroundColor: '#fff' }
+          headerShown: false, 
+          cardStyle: { backgroundColor: "#fff" } 
         }}
-        initialRouteName="InicioSesion"
       >
-        <Stack.Screen 
-          name="InicioSesion" 
-          component={InicioSesionScreen}
-          options={{
-            animationTypeForReplace: 'push',
-          }}
-        />
-        
-        <Stack.Screen 
-          name="elegirMetodoRecuperacion" 
-          component={elegirMetodoRecuperacionScreen}
-          options={{
-            presentation: 'card',
-            gestureEnabled: true,
-            cardStyleInterpolator: ({ current, layouts }) => {
-              return {
-                cardStyle: {
-                  transform: [
-                    {
-                      translateX: current.progress.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [layouts.screen.width, 0],
-                      }),
-                    },
-                  ],
-                },
-              };
-            },
-          }}
-        />
-        
-        <Stack.Screen name="Recuperacion" component={RecuperacionScreen} options={{ presentation: 'card', gestureEnabled: true }} />
-        <Stack.Screen name="RecuperacionTelefono" component={RecuperacionTelefonoScreen} options={{ presentation: 'card', gestureEnabled: true }} />
-        <Stack.Screen name="Recuperacion2" component={Recuperacion2Scereen} options={{ presentation: 'card', gestureEnabled: true }} />
-        <Stack.Screen name="Recuperacion3" component={Recuperacion3} options={{ presentation: 'card', gestureEnabled: true }} />
-        <Stack.Screen name="Recuperacion4" component={Recuperacion4} options={{ presentation: 'card', gestureEnabled: true }} />
-        <Stack.Screen name="Recuperacion5" component={Recuperacion5} options={{ presentation: 'card', gestureEnabled: true }} />
+        <Stack.Screen name="InicioSesion" component={InicioSesionScreen} />
+        <Stack.Screen name="elegirMetodoRecuperacion" component={elegirMetodoRecuperacionScreen} />
+        <Stack.Screen name="Recuperacion" component={RecuperacionScreen} />
+        <Stack.Screen name="RecuperacionTelefono" component={RecuperacionTelefonoScreen} />
+        <Stack.Screen name="Recuperacion2" component={Recuperacion2Scereen} />
+        <Stack.Screen name="Recuperacion3" component={Recuperacion3} />
+        <Stack.Screen name="Recuperacion4" component={Recuperacion4} />
+        <Stack.Screen name="Recuperacion5" component={Recuperacion5} />
       </Stack.Navigator>
     );
   }
 
-  // 2️⃣ SI ESTÁ AUTENTICADO PERO NO HA COMPLETADO ONBOARDING: Mostrar pantallas de carga
+  // ✅ SPLASH POST-LOGIN
+  if (isAuthenticated && showPostLoginSplash) {
+    return <SplashScreen2 onAnimationFinish={() => setShowPostLoginSplash(false)} />;
+  }
+
+  // ✅ ONBOARDING
   if (isAuthenticated && !hasCompletedOnboarding) {
-    console.log('🎬 Mostrando navegador de onboarding (pantallas de carga)');
     return (
       <Stack.Navigator 
         screenOptions={{ 
-          headerShown: false,
-          cardStyle: { backgroundColor: '#fff' }
+          headerShown: false, 
+          cardStyle: { backgroundColor: "#fff" } 
         }}
-        initialRouteName="Onboarding1"
       >
-        <Stack.Screen 
-          name="Onboarding1" 
-          component={OnboardingScreen1}
-          options={{
-            presentation: 'card',
-            gestureEnabled: false,
-          }}
-        />
-        <Stack.Screen 
-          name="Onboarding2" 
-          component={OnboardingScreen2}
-          options={{
-            presentation: 'card',
-            gestureEnabled: true,
-          }}
-        />
-        <Stack.Screen 
-          name="Onboarding3" 
-          component={OnboardingScreen3}
-          options={{
-            presentation: 'card',
-            gestureEnabled: true,
-          }}
-        />
+        <Stack.Screen name="Onboarding1" component={OnboardingScreen1} />
+        <Stack.Screen name="Onboarding2" component={OnboardingScreen2} />
+        <Stack.Screen name="Onboarding3" component={OnboardingScreen3} />
       </Stack.Navigator>
     );
   }
 
-  // 3️⃣ SI ESTÁ AUTENTICADO Y HA COMPLETADO ONBOARDING: Mostrar app principal
-  console.log('🏠 Mostrando navegador principal (TabNavigator con InicioScreen)');
+  // ✅ APP PRINCIPAL
   return (
     <Stack.Navigator 
       screenOptions={{ 
-        headerShown: false,
-        cardStyle: { backgroundColor: '#fff' }
+        headerShown: false, 
+        cardStyle: { backgroundColor: "#fff" } 
       }}
-      initialRouteName="Main"
     >
-      <Stack.Screen 
-        name="Main" 
-        component={TabNavigator}
-        options={{
-          gestureEnabled: false,
+      <Stack.Screen name="Main" component={TabNavigator} />
+      <Stack.Screen
+        name="EditarPerfil"
+        component={EditProfileScreen}
+        options={{ 
+          headerShown: true, 
+          title: "Editar perfil", 
+          presentation: "card" 
         }}
       />
-      <Stack.Screen 
-        name="InfoViaje" 
+      <Stack.Screen
+        name="InfoViaje"
         component={InfoViajeScreen}
-        options={{
-          presentation: 'modal',
-          gestureEnabled: true,
-          cardStyle: { backgroundColor: 'rgba(0,0,0,0.5)' },
-          cardStyleInterpolator: ({ current: { progress } }) => {
-            return {
-              cardStyle: {
-                opacity: progress.interpolate({
-                  inputRange: [0, 0.5, 0.9, 1],
-                  outputRange: [0, 0.25, 0.7, 1],
-                }),
-              },
-              overlayStyle: {
-                opacity: progress.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0, 0.5],
-                  extrapolate: 'clamp',
-                }),
-              },
-            };
-          },
+        options={{ 
+          presentation: "modal", 
+          gestureEnabled: true 
         }}
       />
     </Stack.Navigator>

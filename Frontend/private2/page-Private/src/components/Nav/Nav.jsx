@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { User, LogOut, Menu, X } from 'lucide-react';
 import avatarImg from '../../images/avatarDashboard.png';
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
-import { useAuth } from "../../Context/AuthContext";
+import { useAuth } from "../../context/AuthContext";
 
 const SidebarNav = () => {
   const [activeItem, setActiveItem] = useState('Inicio');
@@ -104,7 +104,7 @@ const SidebarNav = () => {
     { id:'Motoristas',name: 'Motoristas', route: '/motoristas' },
     { id:'Proveedores',name: 'Proveedores', route: '/proveedores' },
     { id:'Camiones',name: 'Camiones', route: '/camiones' },
-    { id:'clientes',name: 'clientes', route: '/clientes' },
+    { id:'clientes',name: 'Clientes', route: '/clientes' },
   ];
 
   const handleNavClick = (event, itemName, route) => {

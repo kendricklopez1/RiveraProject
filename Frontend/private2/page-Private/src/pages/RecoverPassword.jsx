@@ -105,7 +105,7 @@ const RecoverPassword = () => {
     setError("");
 
     try {
-      const endpoint = "https://riveraproject-5.onrender.com/api/recovery/requestCode";
+      const endpoint = "https://riveraproject-production-933e.up.railway.app/api/recovery/requestCode";
 
       let requestPayload;
       

@@ -1,37 +1,76 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
-  SafeAreaView,
-  ScrollView,
-  TouchableOpacity,
   Text,
   TextInput,
-  Alert,
+  TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Alert,
+  Dimensions,
+  Animated,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/Ionicons';
+import LottieView from 'lottie-react-native';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '../Context/authContext';
 
+const { width, height } = Dimensions.get('window');
+
 const InicioSesionScreen = ({ navigation }) => {
-  const [email, setEmail] = useState('');
+  const [dui, setDui] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  
+
   const { login } = useAuth();
 
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const translateAnim = useRef(new Animated.Value(30)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 700,
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateAnim, {
+        toValue: 0,
+        duration: 700,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, []);
+
+  // ✅ FORMATO DUI
+  const formatDUI = (text) => {
+    const numbers = text.replace(/[^0-9]/g, '');
+    const limited = numbers.slice(0, 9);
+    if (limited.length > 8) {
+      return `${limited.slice(0, 8)}-${limited.slice(8)}`;
+    }
+    return limited;
+  };
+
+  const handleDuiChange = (text) => {
+    setDui(formatDUI(text));
+  };
+
   const validateForm = () => {
-    if (!email.trim()) {
-      Alert.alert('Error', 'Por favor ingresa tu email');
+    const duiSinGuion = dui.replace(/-/g, '');
+
+    if (!duiSinGuion || duiSinGuion.length !== 9) {
+      Alert.alert('Error', 'El DUI debe tener 9 dígitos');
       return false;
     }
     if (!password.trim()) {
-      Alert.alert('Error', 'Por favor ingresa tu contraseña');
-      return false;
-    }
-    if (password.length < 6) {
-      Alert.alert('Error', 'La contraseña debe tener al menos 6 caracteres');
+      Alert.alert('Error', 'Ingresa tu contraseña');
       return false;
     }
     return true;
@@ -41,274 +80,262 @@ const InicioSesionScreen = ({ navigation }) => {
     if (!validateForm()) return;
 
     setLoading(true);
+    
     try {
-      console.log('🔐 Iniciando sesión...', { email });
-      
-      // ✅ IP CONFIGURADA CORRECTAMENTE
-      const API_URL = 'https://riveraproject-5.onrender.com/api/login';
-      
-      console.log('🌐 Conectando a:', API_URL);
-      const response = await fetch(API_URL, {
+      const API_URL = 'https://rivera-test.onrender.com/api';
+      const endpoint = `${API_URL}/login`;
+
+      console.log('🔄 Intentando login...');
+      console.log('📤 DUI:', dui.trim());
+      console.log(`🌐 Endpoint: ${endpoint}`);
+
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Accept': 'application/json',
+          Accept: 'application/json',
         },
         body: JSON.stringify({
-          email: email.trim(),
+          dui: dui.trim(),
           password: password.trim(),
         }),
       });
 
-      const data = await response.json();
+      console.log(`📥 Status: ${response.status}`);
 
-      if (!response.ok) {
-        Alert.alert('Error', data.message || 'Error al iniciar sesión');
-        return;
+      const rawText = await response.text();
+      let data = null;
+
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        data = { message: rawText || 'Respuesta no JSON del servidor' };
       }
 
-      console.log('✅ Login exitoso:', data);
+      console.log('📦 Datos recibidos:', JSON.stringify(data, null, 2));
 
-      // Verificar que solo motoristas puedan acceder a esta app
-      if (data.userType !== 'Motorista') {
-        Alert.alert(
-          'Acceso Denegado', 
-          'Esta aplicación es exclusiva para motoristas. Tu tipo de usuario no tiene acceso.',
-          [{ text: 'Entendido', style: 'cancel' }]
-        );
-        return;
-      }
+      if (response.ok && data && (data.token || data.success)) {
+        console.log('✅ Login exitoso!');
 
-      // Guardar información en el contexto
-      await login({
-        user: data.user,
-        userType: data.userType,
-        token: data.token || null, // Si el token viene en la respuesta
-      });
-
-      console.log('🚀 Navegando a onboarding...');
-      
-    } catch (error) {
-      console.error('❌ Error en login:', error);
-      
-      // Manejo específico de errores de red
-      if (error.message === 'Network request failed') {
-        Alert.alert(
-          'Error de Conexión', 
-          '🔴 No se pudo conectar al servidor.\n\n' +
-          'Pasos para solucionarlo:\n' +
-          '1. Verifica que tu servidor esté corriendo en puerto 4000\n' +
-          '2. Cambia "192.168.1.XXX" por la IP real de tu PC\n' +
-          '3. Asegúrate de estar en la misma red WiFi\n\n' +
-          'IP actual configurada: 192.168.1.100:4000'
-        );
-      } else if (error.name === 'TypeError') {
-        Alert.alert(
-          'Error de Red', 
-          'Problema de conectividad. Verifica tu conexión a internet.'
-        );
+        await login({
+          user: data.user || data.usuario || data.data,
+          token: data.token,
+          userType: data.userType || data.user?.userType || data.user?.rol || 'motorista',
+        });
       } else {
-        Alert.alert('Error', 'No se pudo iniciar sesión. Intenta de nuevo.');
+        throw new Error(data?.message || 'Credenciales incorrectas');
       }
+
+    } catch (error) {
+      console.error('❌ Error final:', error);
+      
+      let mensajeError = 'No se pudo conectar al servidor';
+      
+      if (error.message.includes('JSON')) {
+        mensajeError = 'Error de comunicación con el servidor. Verifica tu conexión.';
+      } else if (error.message.includes('Network')) {
+        mensajeError = 'Sin conexión a internet. Verifica tu red.';
+      } else if (error.message) {
+        mensajeError = error.message;
+      }
+
+      Alert.alert('Error de inicio de sesión', mensajeError);
     } finally {
       setLoading(false);
     }
   };
 
- const handleForgotPassword = () => {
-  navigation.navigate('elegirMetodoRecuperacion'); // ✅ Ahora SÍ existe
-};
-
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView 
-        contentContainerStyle={styles.scrollContainer}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.authContainer}>
-          <Text style={styles.title}>¡Bienvenido de{'\n'}vuelta!</Text>
-          
-          {/* Mensaje informativo */}
-          <View style={styles.infoContainer}>
-            <Icon name="information-circle" size={20} color="#4CAF50" />
-            <Text style={styles.infoText}>
-              Esta aplicación es exclusiva para motoristas
-            </Text>
-          </View>
-          
-          {/* Campo Email */}
-          <View style={styles.inputContainer}>
-            <Icon name="person-outline" size={20} color="#666" style={styles.inputIcon} />
-            <TextInput
-              style={styles.textInput}
-              placeholder="Email del motorista"
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              placeholderTextColor="#999"
-              editable={!loading}
-            />
-          </View>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={80}
+    >
+      <LottieView
+        source={require('../../assets/lottie/Background Full Screen-Train.json')}
+        autoPlay
+        loop
+        resizeMode="cover"
+        style={styles.lottie}
+      />
 
-          {/* Campo Contraseña */}
-          <View style={styles.inputContainer}>
-            <Icon name="key-outline" size={20} color="#666" style={styles.inputIcon} />
-            <TextInput
-              style={[styles.textInput, { flex: 1 }]}
-              placeholder="Contraseña"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry={!showPassword}
-              placeholderTextColor="#999"
-              editable={!loading}
+      <ScrollView
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Animated.View
+          style={{
+            opacity: fadeAnim,
+            transform: [{ translateY: translateAnim }],
+          }}
+        >
+          <BlurView intensity={45} tint="light" style={styles.card}>
+            <Image
+              source={require('../images/logo.png')}
+              style={styles.logo}
             />
-            <TouchableOpacity 
-              onPress={() => setShowPassword(!showPassword)}
-              style={styles.eyeIcon}
+
+            <Text style={styles.title}>
+              Rivera distribuidora y transporte
+            </Text>
+            <Text style={styles.subtitle}>
+              Inicia sesión para continuar
+            </Text>
+
+            <View style={styles.inputContainer}>
+              <View style={styles.iconBox}>
+                <Icon name="card-outline" size={16} color="#555" />
+              </View>
+              <TextInput
+                style={styles.input}
+                placeholder="DUI (12345678-9)"
+                placeholderTextColor="#777"
+                value={dui}
+                onChangeText={handleDuiChange}
+                keyboardType="number-pad"
+                maxLength={10}
+                editable={!loading}
+              />
+            </View>
+
+            <View style={styles.inputContainer}>
+              <View style={styles.iconBox}>
+                <Icon name="lock-closed-outline" size={16} color="#555" />
+              </View>
+              <TextInput
+                style={styles.input}
+                placeholder="Contraseña"
+                placeholderTextColor="#777"
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry={!showPassword}
+                editable={!loading}
+              />
+              <TouchableOpacity
+                onPress={() => setShowPassword(!showPassword)}
+              >
+                <Icon
+                  name={
+                    showPassword
+                      ? 'eye-off-outline'
+                      : 'eye-outline'
+                  }
+                  size={18}
+                  color="#555"
+                />
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              style={styles.forgotPill}
+              onPress={() =>
+                navigation.navigate('elegirMetodoRecuperacion')
+              }
               disabled={loading}
             >
-              <Icon 
-                name={showPassword ? "eye-off-outline" : "eye-outline"} 
-                size={20} 
-                color="#666" 
+              <Icon
+                name="help-circle-outline"
+                size={14}
+                color="#2ecc71"
               />
+              <Text style={styles.forgotText}>
+                ¿Olvidaste tu contraseña?
+              </Text>
             </TouchableOpacity>
-          </View>
 
-          {/* Enlace olvidar contraseña */}
-          <TouchableOpacity 
-            onPress={handleForgotPassword} 
-            style={styles.forgotPassword}
-            disabled={loading}
-          >
-            <Text style={styles.forgotPasswordText}>
-              ¿Olvidaste tu contraseña?
-            </Text>
-          </TouchableOpacity>
-
-          {/* Botón de login */}
-          <TouchableOpacity 
-            style={[styles.primaryButton, loading && styles.buttonDisabled]}
-            onPress={handleLogin}
-            disabled={loading}
-          >
-            {loading ? (
-              <View style={styles.loadingContainer}>
-                <ActivityIndicator color="#fff" size="small" />
-                <Text style={styles.loadingText}>Verificando credenciales...</Text>
-              </View>
-            ) : (
-              <Text style={styles.primaryButtonText}>Iniciar Sesión</Text>
-            )}
-          </TouchableOpacity>
-        </View>
+            <TouchableOpacity
+              onPress={handleLogin}
+              disabled={loading}
+            >
+              <LinearGradient
+                colors={['#4CAF50', '#2ecc71']}
+                style={styles.button}
+              >
+                {loading ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <ActivityIndicator color="#fff" />
+                    <Text style={styles.buttonText}>Conectando...</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.buttonText}>Entrar</Text>
+                )}
+              </LinearGradient>
+            </TouchableOpacity>
+          </BlurView>
+        </Animated.View>
       </ScrollView>
-    </SafeAreaView>
+    </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f9fafb',
+  container: { flex: 1 },
+  lottie: { position: 'absolute', width, height },
+  card: {
+    width: '85%',
+    alignSelf: 'center',
+    padding: 24,
+    borderRadius: 26,
   },
-  scrollContainer: {
-    flexGrow: 1,
-    paddingHorizontal: 24,
-    paddingVertical: 32,
-  },
-  authContainer: {
-    flex: 1,
-    justifyContent: 'center',
+  logo: {
+    width: 64,
+    height: 64,
+    alignSelf: 'center',
+    marginBottom: 10,
   },
   title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#1f2937',
+    fontSize: 26,
+    fontWeight: '700',
     textAlign: 'center',
-    marginBottom: 20,
+    color: '#111',
   },
-  infoContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#f0f9ff',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginBottom: 30,
-    borderWidth: 1,
-    borderColor: '#e0f2fe',
-  },
-  infoText: {
+  subtitle: {
     fontSize: 14,
-    color: '#0369a1',
-    marginLeft: 8,
-    fontWeight: '500',
+    color: '#555',
+    textAlign: 'center',
+    marginBottom: 24,
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
+    backgroundColor: 'rgba(255,255,255,0.85)',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginBottom: 14,
   },
-  inputIcon: {
-    marginRight: 12,
-  },
-  textInput: {
-    flex: 1,
-    fontSize: 16,
-    color: '#1f2937',
-  },
-  eyeIcon: {
-    padding: 4,
-  },
-  forgotPassword: {
-    alignItems: 'flex-end',
-    marginBottom: 32,
-  },
-  forgotPasswordText: {
-    color: '#3b82f6',
-    fontSize: 14,
-  },
-  primaryButton: {
-    backgroundColor: '#4CAF50',
-    borderRadius: 12,
-    paddingVertical: 16,
+  iconBox: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(0,0,0,0.05)',
+    justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
+    marginRight: 8,
   },
-  buttonDisabled: {
-    opacity: 0.7,
-  },
-  primaryButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  loadingContainer: {
+  input: { flex: 1, fontSize: 15, color: '#111' },
+  forgotPill: {
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'center',
+    marginVertical: 12,
   },
-  loadingText: {
+  forgotText: {
+    fontSize: 13,
+    color: '#2ecc71',
+    marginLeft: 6,
+    fontWeight: '600',
+  },
+  button: {
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+    marginTop: 6,
+  },
+  buttonText: {
     color: '#fff',
-    fontSize: 14,
-    marginLeft: 8,
+    fontWeight: '700',
+    fontSize: 16,
   },
 });
 

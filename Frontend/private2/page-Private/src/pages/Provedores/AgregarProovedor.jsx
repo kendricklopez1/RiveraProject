@@ -210,8 +210,9 @@ const AgregarProveedor = () => {
 
       console.log('Enviando datos:', dataToSend);
 
-      const response = await fetch('https://riveraproject-5.onrender.com/api/proveedores', {
+      const response = await fetch('https://riveraproject-production-933e.up.railway.app/api/proveedores', {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
         },

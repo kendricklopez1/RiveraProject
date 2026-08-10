@@ -5,6 +5,7 @@ const fetchWithTimeout = (url, options = {}, timeout = 10000) => {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeout);
   return fetch(url, {
+    credentials: 'include',
     ...options,
     signal: controller.signal,
   }).finally(() => clearTimeout(id));
@@ -22,7 +23,7 @@ export const useTruckDetail = (truckId) => {
       console.log('=== OBTENIENDO LISTA DE MOTORISTAS ===');
       
       const response = await fetchWithTimeout(
-        `https://riveraproject-5.onrender.com/api/motoristas`,
+        `https://riveraproject-production-933e.up.railway.app/api/motoristas`,
         {
           method: 'GET',
           headers: {
@@ -86,7 +87,7 @@ export const useTruckDetail = (truckId) => {
       
       // NUEVO: Usar el endpoint que incluye estadísticas
       const response = await fetchWithTimeout(
-        `https://riveraproject-5.onrender.com/api/camiones/${truckId}/stats`,
+        `https://riveraproject-production-933e.up.railway.app/api/camiones/${truckId}/stats`,
         {
           method: 'GET',
           headers: {

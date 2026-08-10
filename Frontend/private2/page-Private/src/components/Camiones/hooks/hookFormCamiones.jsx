@@ -2,8 +2,8 @@
 import { useForm } from "react-hook-form";
 import { useEffect, useState } from "react";
 
-const API_URL_MOTORISTAS = "https://riveraproject-5.onrender.com/api/motoristas";
-const API_URL_PROVEEDORES = "https://riveraproject-5.onrender.com/api/proveedores"; 
+const API_URL_MOTORISTAS = "https://riveraproject-production-933e.up.railway.app/api/motoristas";
+const API_URL_PROVEEDORES = "https://riveraproject-production-933e.up.railway.app/api/proveedores"; 
 
 export const useTruckForm = (onSuccess) => {
   const [motoristasDisponibles, setMotoristasDisponibles] = useState([]);
@@ -24,7 +24,7 @@ export const useTruckForm = (onSuccess) => {
 
   // Cargar motoristas
   useEffect(() => {
-    fetch(API_URL_MOTORISTAS)
+    fetch(API_URL_MOTORISTAS, { credentials: 'include' })
       .then((res) => res.json())
       .then((data) => {
         console.log('Motoristas cargados:', data);
@@ -35,7 +35,7 @@ export const useTruckForm = (onSuccess) => {
 
   // Cargar proveedores
   useEffect(() => {
-    fetch(API_URL_PROVEEDORES)
+    fetch(API_URL_PROVEEDORES, { credentials: 'include' })
       .then((res) => res.json())
       .then((data) => {
         console.log('Proveedores cargados:', data);

@@ -6,6 +6,8 @@ import DashboardScreen from '../screens/DashboardScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import HistorialScreen from '../screens/HistorialScreen';
 import CotizacionScreen from '../screens/CotizacionScreen';
+import QuoteDetailsScreen from '../screens/quoteDetailScreen';
+import CotizacionFactura from '../screens/cotizacionFactura'; 
 import PaymentSuccessScreen from '../screens/PaymentSuccessScreen'; 
 import SplashScreen from '../screens/SplashScreen';
 import LoginScreen from '../screens/LoginScreen';
@@ -14,12 +16,12 @@ import RegistrarseCliente2 from "../screens/RegistrarseCliente2";
 import CustomTabBar from '../components/CustomTabBar';
 
 // Pantallas de recuperación de contraseña
-import InicioRecuperar from "../screens/InicioRecuperarScren"; // inicio de recuperación
-import elegirMetodoRecuperacionScreen from '../screens/elegirMetodoRecuperacionScreen';
-import RecuperacionScreen from "../screens/RecuperacionScreen"; // Recuperación por email
-import Recuperacion2Screen from "../screens/Recuepracion2Screen"; // Segundo paso 
-import Recuperacion3 from "../screens/Recuperacion3"; // Nueva contraseña
-import RecuperacionTelefono from "../screens/RecuperacionTelefonoScreens"; // Recuperación por teléfono
+import InicioRecuperar from "../screens/InicioRecuperarScren";
+import SeleccionarMetodoRecuperacionScreen from '../screens/SeleccionarMetodoRecuperacionScreen';
+import RecuperacionScreen from "../screens/RecuperacionScreen";
+import Recuperacion2Screen from "../screens/Recuepracion2Screen";
+import Recuperacion3 from "../screens/Recuperacion3";
+import RecuperacionTelefono from "../screens/RecuperacionTelefonoScreens";
 
 // Pantallas de carga/onboarding
 import pantallacarga1 from "../screens/pantallacarga1";
@@ -71,7 +73,6 @@ const AppNavigator = () => {
       />
 
       {/* ===== FLUJO DE RECUPERACIÓN DE CONTRASEÑA ===== */}
-      {/* 1. Pantalla inicial "Olvidé mi contraseña" */}
       <Stack.Screen 
         name="InicioRecuperar" 
         component={InicioRecuperar}
@@ -90,46 +91,35 @@ const AppNavigator = () => {
         }}
       />
 
-      {/* 2. Elegir método de recuperación (Email o Teléfono) */}
-      <Stack.Screen 
-        name="elegirMetodoRecuperacion" 
-        component={elegirMetodoRecuperacionScreen}
-        options={{
-          headerShown: true,
-          title: 'Método de Recuperación',
-          headerStyle: {
-            backgroundColor: '#4CAF50',
-          },
-          headerTintColor: '#fff',
-          headerTitleStyle: {
-            fontWeight: 'bold',
-          },
-          presentation: 'card',
-          gestureEnabled: true,
-          cardStyleInterpolator: ({ current, layouts }) => {
-            return {
-              cardStyle: {
-                transform: [
-                  {
-                    translateX: current.progress.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [layouts.screen.width, 0],
-                    }),
-                  },
-                ],
-              },
-            };
-          },
-        }}
-      />
+     <Stack.Screen 
+  name="seleccionarMetodoRecuperacion" 
+  component={SeleccionarMetodoRecuperacionScreen}
+  options={{
+    headerShown: false,  // 👈 CAMBIAR ESTO A false
+    presentation: 'card',
+    gestureEnabled: true,
+    cardStyleInterpolator: ({ current, layouts }) => {
+      return {
+        cardStyle: {
+          transform: [
+            {
+              translateX: current.progress.interpolate({
+                inputRange: [0, 1],
+                outputRange: [layouts.screen.width, 0],
+              }),
+            },
+          ],
+        },
+      };
+    },
+  }}
+/>
 
-      {/* === FLUJO POR EMAIL === */}
-      {/* 3a. Recuperación por Email - Paso 1 */}
       <Stack.Screen 
-        name="RecuperacionScreen" 
+        name="Recuperacion" 
         component={RecuperacionScreen}
         options={{
-          headerShown: true,
+          headerShown: false,
           title: 'Verificar Email',
           headerStyle: {
             backgroundColor: '#4CAF50',
@@ -143,13 +133,11 @@ const AppNavigator = () => {
         }}
       />
 
-      {/* === FLUJO POR TELÉFONO === */}
-      {/* 3b. Recuperación por Teléfono - Paso 1 */}
       <Stack.Screen 
         name="RecuperacionTelefono" 
         component={RecuperacionTelefono}
         options={{
-          headerShown: true,
+          headerShown: false,
           title: 'Verificar Teléfono',
           headerStyle: {
             backgroundColor: '#4CAF50',
@@ -163,13 +151,11 @@ const AppNavigator = () => {
         }}
       />
 
-      {/* === PASOS COMUNES PARA AMBOS MÉTODOS === */}
-      {/* 4. Código de verificación (Email o SMS) */}
       <Stack.Screen 
         name="Recuperacion2Screen" 
         component={Recuperacion2Screen}
         options={{
-          headerShown: true,
+          headerShown: false,
           title: 'Código de Verificación',
           headerStyle: {
             backgroundColor: '#4CAF50',
@@ -183,12 +169,11 @@ const AppNavigator = () => {
         }}
       />
 
-      {/* 5. Nueva contraseña */}
       <Stack.Screen 
         name="Recuperacion3" 
         component={Recuperacion3}
         options={{
-          headerShown: true,
+          headerShown: false,
           title: 'Nueva Contraseña',
           headerStyle: {
             backgroundColor: '#4CAF50',
@@ -207,15 +192,6 @@ const AppNavigator = () => {
         name="RegistrarseCliente" 
         component={RegistrarseCliente}
         options={{
-          headerShown: true,
-          title: 'Registro - Paso 1',
-          headerStyle: {
-            backgroundColor: '#4CAF50',
-          },
-          headerTintColor: '#fff',
-          headerTitleStyle: {
-            fontWeight: 'bold',
-          },
           presentation: 'card',
           gestureEnabled: true,
         }}
@@ -225,15 +201,6 @@ const AppNavigator = () => {
         name="RegistrarseCliente2" 
         component={RegistrarseCliente2}
         options={{
-          headerShown: true,
-          title: 'Registro - Paso 2',
-          headerStyle: {
-            backgroundColor: '#4CAF50',
-          },
-          headerTintColor: '#fff',
-          headerTitleStyle: {
-            fontWeight: 'bold',
-          },
           presentation: 'card',
           gestureEnabled: true,
         }}
@@ -244,7 +211,7 @@ const AppNavigator = () => {
         name="pantallacarga1" 
         component={pantallacarga1}
         options={{
-          gestureEnabled: false, // No permitir regresar durante la carga
+          gestureEnabled: false,
           presentation: 'card',
         }}
       />
@@ -282,6 +249,54 @@ const AppNavigator = () => {
         options={{
           presentation: 'card',
           gestureEnabled: true,
+        }}
+      />
+
+      <Stack.Screen 
+        name="QuoteDetails" 
+        component={QuoteDetailsScreen}
+        options={{
+          presentation: 'card',
+          gestureEnabled: true,
+          headerShown: false,
+          cardStyleInterpolator: ({ current, layouts }) => {
+            return {
+              cardStyle: {
+                transform: [
+                  {
+                    translateX: current.progress.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [layouts.screen.width, 0],
+                    }),
+                  },
+                ],
+              },
+            };
+          },
+        }}
+      />
+
+      <Stack.Screen 
+        name="cotizacionFactura"
+        component={CotizacionFactura}
+        options={{
+          presentation: 'card',
+          gestureEnabled: true,
+          headerShown: false,
+          cardStyleInterpolator: ({ current, layouts }) => {
+            return {
+              cardStyle: {
+                transform: [
+                  {
+                    translateX: current.progress.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [layouts.screen.width, 0],
+                    }),
+                  },
+                ],
+              },
+            };
+          },
         }}
       />
 

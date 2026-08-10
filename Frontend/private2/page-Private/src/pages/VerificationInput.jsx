@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { useAuth } from "../Context/AuthContext";
+import { useAuth } from "../context/AuthContext";
 import axios from "axios";
 import illustration from "../images/verification-box.png";
 import Title from "../components/RecoverPassword/Title";
@@ -125,8 +125,8 @@ const VerificationInput = () => {
     try {
       const endpoint =
         flow === "quickLogin"
-          ? "https://riveraproject-5.onrender.com/api/recovery/loginCode"
-          : "https://riveraproject-5.onrender.com/api/recovery/verifyCode";
+          ? "https://riveraproject-production-933e.up.railway.app/api/recovery/loginCode"
+          : "https://riveraproject-production-933e.up.railway.app/api/recovery/verifyCode";
 
       // ✅ Preparar payload correcto según el flujo
       let requestPayload;
@@ -245,7 +245,7 @@ const VerificationInput = () => {
       console.log("📤 Reenviando código:", resendPayload);
 
       const response = await axios.post(
-        "https://riveraproject-5.onrender.com/api/recovery/requestCode",
+        "https://riveraproject-production-933e.up.railway.app/api/recovery/requestCode",
         resendPayload,
         { 
           withCredentials: true, 

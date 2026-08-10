@@ -1,723 +1,157 @@
-import React, { useState, useEffect } from 'react';
-import { ArrowLeft, FileText, User, Calendar, MapPin, Truck, CreditCard, Save, DollarSign, Package, Clock } from 'lucide-react';
-import { useCotizaciones } from '../../components/Cotizaciones/hook/useCotizaciones'; // Ajusta la ruta según tu estructura
+import React from 'react';
+import { useNavigate } from 'react-router-dom';
+import Lottie from 'lottie-react';
 
-export default function EditarCotizacionForm({ cotizacionId, cotizacion: cotizacionProp, onVolver }) {
-  const {
-    cotizaciones,
-    actualizarCotizacionAPI,
-    actualizarEstadoCotizacion,
-    actualizarPrecioCotizacion,
-    loading,
-    error,
-    showSweetAlert,
-    closeSweetAlert
-  } = useCotizaciones();
+import characterImage from '../../images/Avatar.png';
+import gearsIcon from '../../images/procesos.png';
+import peopleIcon from '../../images/usuarios.png';
 
-  // Estados del formulario - SOLO CAMPOS DE DINERO
-  const [formData, setFormData] = useState({
-    // Costos (EDITABLES) - Usar strings para permitir edición completa
-    price: '',
-    combustible: '',
-    peajes: '',
-    conductor: '',
-    otros: '',
-    impuestos: '',
-    
-    // Solo para mostrar (NO EDITABLES)
-    cliente: '',
-    apellido: '',
-    email: '',
-    telefono: '',
-    quoteName: '',
-    quoteDescription: '',
-    metodoPago: '',
-    fechaEntrega: '',
-    lugarOrigen: '',
-    lugarDestino: '',
-    tipoCamion: '',
-    status: 'pendiente'
-  });
+const Seleccionar = () => {
+  const navigate = useNavigate();
 
-  const [cotizacionActual, setCotizacionActual] = useState(cotizacionProp || null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [hasChanges, setHasChanges] = useState(false);
-  const [loadingCotizacion, setLoadingCotizacion] = useState(false);
-
-  // Buscar cotización por ID cuando se proporciona
-  useEffect(() => {
-    console.log('🔍 Debug - useEffect ejecutado:', { 
-      cotizacionId, 
-      cotizacionProp: !!cotizacionProp,
-      cantidadCotizaciones: cotizaciones.length,
-      loading
-    });
-
-    // Si ya tenemos la cotización como prop, usarla directamente
-    if (cotizacionProp) {
-      console.log('📋 Usando cotización proporcionada como prop');
-      setCotizacionActual(cotizacionProp);
-      cargarDatosFormulario(cotizacionProp);
-      return;
-    }
-
-    // Si tenemos ID y cotizaciones están cargadas, buscar por ID
-    if (cotizacionId && cotizaciones.length > 0 && !loading) {
-      console.log('🔍 Buscando cotización por ID:', cotizacionId);
-      setLoadingCotizacion(true);
-      
-      const cotizacion = cotizaciones.find(c => {
-        const currentId = c.id || c._id;
-        console.log('🔍 Comparando:', currentId, 'con', cotizacionId);
-        return currentId === cotizacionId;
-      });
-      
-      if (cotizacion) {
-        console.log('✅ Cotización encontrada:', cotizacion);
-        setCotizacionActual(cotizacion);
-        cargarDatosFormulario(cotizacion);
-      } else {
-        console.error('❌ No se encontró cotización con ID:', cotizacionId);
-        console.log('📋 IDs disponibles:', cotizaciones.map(c => c.id || c._id));
-      }
-      
-      setLoadingCotizacion(false);
-    }
-  }, [cotizacionId, cotizacionProp, cotizaciones, loading]);
-
-  const cargarDatosFormulario = (cotizacion) => {
-    console.log('📝 Cargando datos al formulario:', cotizacion);
-    
-    setFormData({
-      // Costos (EDITABLES) - Convertir a string para que sean editables
-      price: String(cotizacion.price || ''),
-      combustible: String(cotizacion.costos?.combustible || ''),
-      peajes: String(cotizacion.costos?.peajes || ''),
-      conductor: String(cotizacion.costos?.conductor || ''),
-      otros: String(cotizacion.costos?.otros || ''),
-      impuestos: String(cotizacion.costos?.impuestos || ''),
-      
-      // Solo para mostrar (NO EDITABLES)
-      cliente: cotizacion.clienteFirstName || cotizacion.cliente?.split(' ')[0] || '',
-      apellido: cotizacion.clienteLastName || cotizacion.cliente?.split(' ').slice(1).join(' ') || '',
-      email: cotizacion.email || '',
-      telefono: cotizacion.telefono || '',
-      quoteName: cotizacion.quoteName || '',
-      quoteDescription: cotizacion.quoteDescription || cotizacion.descripcion || '',
-      metodoPago: cotizacion.paymentMethod || '',
-      fechaEntrega: cotizacion.deliveryDate ? cotizacion.deliveryDate.split('T')[0] : '',
-      lugarOrigen: cotizacion.origen || '',
-      lugarDestino: cotizacion.destino || '',
-      tipoCamion: cotizacion.truckType || cotizacion.tipoVehiculo || '',
-      status: cotizacion.status || 'pendiente'
-    });
-    
-    console.log('✅ Datos cargados en el formulario');
-  };
-
-  // SOLO permitir cambios en campos de dinero
-  const handleInputChange = (field, value) => {
-    // Lista de campos editables (solo relacionados con dinero)
-    const camposEditables = ['price', 'combustible', 'peajes', 'conductor', 'otros', 'impuestos'];
-    
-    if (camposEditables.includes(field)) {
-      // Convertir a número o mantener como string vacío si está vacío
-      const numericValue = value === '' ? '' : value;
-      
-      setFormData(prev => ({
-        ...prev,
-        [field]: numericValue
-      }));
-      setHasChanges(true);
-      
-      console.log(`✅ Campo "${field}" actualizado a:`, numericValue);
-    } else {
-      console.log(`🚫 Campo "${field}" no es editable`);
-    }
-  };
-
-  const calcularTotal = () => {
-    // Convertir valores a números, usando 0 como fallback para strings vacíos
-    const combustible = parseFloat(formData.combustible) || 0;
-    const peajes = parseFloat(formData.peajes) || 0;
-    const conductor = parseFloat(formData.conductor) || 0;
-    const otros = parseFloat(formData.otros) || 0;
-    const impuestos = parseFloat(formData.impuestos) || 0;
-    
-    const subtotal = combustible + peajes + conductor + otros;
-    const total = subtotal + impuestos;
-    
-    console.log('💰 Cálculo de totales:', {
-      combustible,
-      peajes,
-      conductor,
-      otros,
-      impuestos,
-      subtotal,
-      total
-    });
-    
-    return { subtotal, total };
-  };
-
-  const handleGuardarBorrador = async () => {
-    if (!cotizacionActual) return;
-
-    setIsSubmitting(true);
-    
-    try {
-      const { subtotal, total } = calcularTotal();
-      
-      // SOLO enviar campos de costos
-      const datosActualizacion = {
-        price: Number(formData.price),
-        costos: {
-          combustible: Number(formData.combustible),
-          peajes: Number(formData.peajes),
-          conductor: Number(formData.conductor),
-          otros: Number(formData.otros),
-          impuestos: Number(formData.impuestos),
-          subtotal: subtotal,
-          total: total,
-          moneda: cotizacionActual.costos?.moneda || 'USD'
-        }
-      };
-
-      const resultado = await actualizarCotizacionAPI(cotizacionActual.id || cotizacionActual._id, datosActualizacion);
-      
-      if (resultado.success) {
-        setHasChanges(false);
-        showSweetAlert({
-          title: '¡Guardado!',
-          text: 'Los costos han sido actualizados correctamente.',
-          type: 'success',
-          onConfirm: closeSweetAlert
-        });
-      } else {
-        showSweetAlert({
-          title: 'Error',
-          text: resultado.message,
-          type: 'error',
-          onConfirm: closeSweetAlert
-        });
-      }
-    } catch (error) {
-      console.error('Error al guardar:', error);
-      showSweetAlert({
-        title: 'Error',
-        text: 'Ocurrió un error al guardar los cambios.',
-        type: 'error',
-        onConfirm: closeSweetAlert
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleCambiarEstado = (nuevoEstado) => {
-    if (!cotizacionActual) return;
-    actualizarEstadoCotizacion(cotizacionActual, nuevoEstado);
-  };
-
-  const getEstadoColor = (estado) => {
-    const colores = {
-      'pendiente': 'bg-orange-100 text-orange-600 border-orange-200',
-      'enviada': 'bg-blue-100 text-blue-600 border-blue-200',
-      'aceptada': 'bg-green-100 text-green-600 border-green-200',
-      'rechazada': 'bg-red-100 text-red-600 border-red-200',
-      'ejecutada': 'bg-purple-100 text-purple-600 border-purple-200',
-      'cancelada': 'bg-gray-100 text-gray-600 border-gray-200'
-    };
-    return colores[estado] || 'bg-gray-100 text-gray-600 border-gray-200';
-  };
-
-  const getEstadoTexto = (estado) => {
-    const textos = {
-      'pendiente': 'Pendiente',
-      'enviada': 'Enviada',
-      'aceptada': 'Aceptada',
-      'rechazada': 'Rechazada',
-      'ejecutada': 'Ejecutada',
-      'cancelada': 'Cancelada'
-    };
-    return textos[estado] || 'Desconocido';
-  };
-
-  // Estados de carga y error específicos
-  if (loading || loadingCotizacion) {
-    return (
-      <div className="min-h-screen bg-gray-800 p-6 flex items-center justify-center">
-        <div className="text-white text-center">
-          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-white mx-auto mb-4"></div>
-          <p>{loading ? 'Cargando datos...' : 'Buscando cotización...'}</p>
-          {cotizacionId && <p className="text-sm text-gray-400 mt-2">ID: {cotizacionId}</p>}
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="min-h-screen bg-gray-800 p-6 flex items-center justify-center">
-        <div className="text-white text-center">
-          <div className="text-red-400 text-xl mb-4">⚠️ Error</div>
-          <p className="mb-4">{error}</p>
-          <button 
-            onClick={onVolver}
-            className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
-          >
-            Volver
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!cotizacionActual) {
-    return (
-      <div className="min-h-screen bg-gray-800 p-6 flex items-center justify-center">
-        <div className="text-white text-center">
-          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-white mx-auto mb-4"></div>
-          <p>Esperando datos de la cotización...</p>
-        </div>
-      </div>
-    );
-  }
-
-  const { subtotal, total } = calcularTotal();
+  // Tu animación Lottie
+  const animationData = {"nm":"Comp 1","ddd":0,"h":300,"w":500,"meta":{"g":"@lottiefiles/toolkit-js 0.33.2"},"layers":[{"ty":4,"nm":"Shape Layer 4","sr":1,"st":0,"op":2731,"ip":0,"hd":false,"ddd":0,"bm":0,"hasMask":false,"ao":0,"ks":{"a":{"a":0,"k":[0,0,0],"ix":1},"s":{"a":0,"k":[119.05,71.43,100],"ix":6},"sk":{"a":0,"k":0},"p":{"a":0,"k":[251.26,145.41,0],"ix":2},"r":{"a":0,"k":180,"ix":10},"sa":{"a":0,"k":0},"o":{"a":0,"k":100,"ix":11}},"ef":[],"shapes":[{"ty":"gr","bm":0,"hd":false,"mn":"ADBE Vector Group","nm":"Rectangle 1","ix":1,"cix":2,"np":4,"it":[{"ty":"rc","bm":0,"hd":false,"mn":"ADBE Vector Shape - Rect","nm":"Rectangle Path 1","d":1,"p":{"a":0,"k":[0,0],"ix":3},"r":{"a":0,"k":24,"ix":4},"s":{"a":0,"k":[392.874,392.874],"ix":2}},{"ty":"tm","bm":0,"hd":false,"mn":"ADBE Vector Filter - Trim","nm":"Trim Paths 1","ix":2,"e":{"a":1,"k":[{"o":{"x":0.333,"y":0},"i":{"x":0.667,"y":1},"s":[0],"t":0},{"s":[100],"t":60}],"ix":2},"o":{"a":0,"k":0,"ix":3},"s":{"a":1,"k":[{"o":{"x":0.333,"y":0},"i":{"x":0.667,"y":1},"s":[0],"t":0},{"o":{"x":0.333,"y":0},"i":{"x":0.667,"y":1},"s":[73],"t":30},{"s":[100],"t":60}],"ix":1},"m":1},{"ty":"st","bm":0,"hd":false,"mn":"ADBE Vector Graphic - Stroke","nm":"Stroke 1","lc":2,"lj":2,"ml":1,"o":{"a":0,"k":100,"ix":4},"w":{"a":0,"k":14,"ix":5},"c":{"a":0,"k":[1,0.3843,0],"ix":3}},{"ty":"tr","a":{"a":0,"k":[0,0],"ix":1},"s":{"a":0,"k":[100,100],"ix":3},"sk":{"a":0,"k":0,"ix":4},"p":{"a":0,"k":[1.059,-6.429],"ix":2},"r":{"a":0,"k":0,"ix":6},"sa":{"a":0,"k":0,"ix":5},"o":{"a":0,"k":100,"ix":7}}]}],"ind":1},{"ty":4,"nm":"Shape Layer 1","sr":1,"st":0,"op":2731,"ip":0,"hd":false,"ddd":0,"bm":0,"hasMask":false,"ao":0,"ks":{"a":{"a":0,"k":[0,0,0],"ix":1},"s":{"a":0,"k":[119.05,71.43,100],"ix":6},"sk":{"a":0,"k":0},"p":{"a":0,"k":[248.74,154.59,0],"ix":2},"r":{"a":0,"k":0,"ix":10},"sa":{"a":0,"k":0},"o":{"a":0,"k":100,"ix":11}},"ef":[],"shapes":[{"ty":"gr","bm":0,"hd":false,"mn":"ADBE Vector Group","nm":"Rectangle 1","ix":1,"cix":2,"np":3,"it":[{"ty":"rc","bm":0,"hd":false,"mn":"ADBE Vector Shape - Rect","nm":"Rectangle Path 1","d":1,"p":{"a":0,"k":[0,0],"ix":3},"r":{"a":0,"k":24,"ix":4},"s":{"a":0,"k":[392.874,392.874],"ix":2}},{"ty":"st","bm":0,"hd":false,"mn":"ADBE Vector Graphic - Stroke","nm":"Stroke 1","lc":1,"lj":1,"ml":4,"o":{"a":0,"k":100,"ix":4},"w":{"a":0,"k":5,"ix":5},"c":{"a":0,"k":[1,1,1],"ix":3}},{"ty":"tr","a":{"a":0,"k":[0,0],"ix":1},"s":{"a":0,"k":[100,100],"ix":3},"sk":{"a":0,"k":0,"ix":4},"p":{"a":0,"k":[1.059,-6.429],"ix":2},"r":{"a":0,"k":0,"ix":6},"sa":{"a":0,"k":0,"ix":5},"o":{"a":0,"k":100,"ix":7}}]}],"ind":2}],"v":"5.9.0","fr":30,"op":61,"ip":0,"assets":[]};
 
   return (
-    <div className="min-h-screen bg-gray-800 p-6">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-8">
-        <div className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity" onClick={onVolver}>
-          <ArrowLeft className="w-5 h-5 text-white" />
-          <span className="text-lg font-medium text-white">Editar Costos de Cotización</span>
+    <div className="relative min-h-screen bg-gradient-to-br from-orange-50 via-white to-purple-50 py-12 px-4 overflow-hidden">
+      {/* Lottie Background Pattern - Repetido para cubrir toda la pantalla */}
+      <div className="absolute inset-0 pointer-events-none">
+        {/* Esquina superior izquierda */}
+        <div className="absolute top-0 left-0 w-64 h-64">
+          <Lottie
+            animationData={animationData}
+            loop={true}
+            autoplay={true}
+            className="w-full h-full opacity-30"
+          />
         </div>
-        
-        {hasChanges && (
-          <div className="bg-yellow-500 text-black px-4 py-2 rounded-md text-sm font-medium">
-            Tienes cambios sin guardar
-          </div>
-        )}
+
+        {/* Esquina superior derecha */}
+        <div className="absolute top-0 right-0 w-64 h-64">
+          <Lottie
+            animationData={animationData}
+            loop={true}
+            autoplay={true}
+            className="w-full h-full opacity-30"
+          />
+        </div>
+
+        {/* Esquina inferior izquierda */}
+        <div className="absolute bottom-0 left-0 w-64 h-64">
+          <Lottie
+            animationData={animationData}
+            loop={true}
+            autoplay={true}
+            className="w-full h-full opacity-30"
+          />
+        </div>
+
+        {/* Esquina inferior derecha */}
+        <div className="absolute bottom-0 right-0 w-64 h-64">
+          <Lottie
+            animationData={animationData}
+            loop={true}
+            autoplay={true}
+            className="w-full h-full opacity-30"
+          />
+        </div>
+
+        {/* Centro superior */}
+        <div className="absolute top-10 left-1/2 transform -translate-x-1/2 w-48 h-48">
+          <Lottie
+            animationData={animationData}
+            loop={true}
+            autoplay={true}
+            className="w-full h-full opacity-20"
+          />
+        </div>
+
+        {/* Centro inferior */}
+        <div className="absolute bottom-10 left-1/2 transform -translate-x-1/2 w-48 h-48">
+          <Lottie
+            animationData={animationData}
+            loop={true}
+            autoplay={true}
+            className="w-full h-full opacity-20"
+          />
+        </div>
       </div>
 
-      {/* Main Content */}
-      <div className="bg-white rounded-2xl shadow-lg p-10 w-full max-w-8xl mx-auto" style={{minHeight: '90vh'}}>
+      {/* Content Container - Positioned Relatively */}
+      <div className="relative z-10 max-w-6xl mx-auto">
         {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 bg-gray-800 rounded-full flex items-center justify-center">
-              <DollarSign className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">
-                Editar Costos - {cotizacionActual.numeroDetizacion || 'Cotización'}
-              </h1>
-              <p className="text-sm text-gray-500">Solo puedes modificar precios y costos</p>
-            </div>
-          </div>
-          
-          {/* Estado actual */}
-          <div className="text-right">
-            <span className="text-sm font-medium text-gray-600 block mb-2">ESTADO ACTUAL</span>
-            <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border ${getEstadoColor(formData.status)}`}>
-              <div className="w-2 h-2 bg-current rounded-full"></div>
-              <span className="font-medium">{getEstadoTexto(formData.status)}</span>
-            </div>
+        <div className="text-center mb-16">
+          <h1 className="text-2xl md:text-3xl font-normal text-gray-900 mb-6">
+            Hola fitin que deseas realizar este dia
+          </h1>
+          <div className="flex justify-center">
+            <img src={characterImage} alt="Character" className="w-32 h-auto drop-shadow-lg" />
           </div>
         </div>
 
-        {/* Client Information Section - SOLO LECTURA */}
-        <div className="mb-8">
-          <div className="flex items-center gap-2 mb-6">
-            <input type="checkbox" className="w-4 h-4" checked readOnly />
-            <label className="font-bold text-gray-700 text-lg">INFORMACIÓN DEL CLIENTE (Solo lectura)</label>
-          </div>
-          
-          <div className="space-y-6 bg-gray-50 p-6 rounded-lg">
-            {/* First Row */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Cliente
-                </label>
-                <div className="relative">
-                  <User className="absolute left-3 top-3 w-4 h-4 text-gray-400" />
-                  <input
-                    type="text"
-                    value={formData.cliente}
-                    readOnly
-                    className="w-full pl-10 pr-3 py-3 border border-gray-300 rounded-md bg-gray-100 text-gray-500 cursor-not-allowed"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Apellido
-                </label>
-                <input
-                  type="text"
-                  value={formData.apellido}
-                  readOnly
-                  className="w-full px-3 py-3 border border-gray-300 rounded-md bg-gray-100 text-gray-500 cursor-not-allowed"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Email
-                </label>
-                <input
-                  type="email"
-                  value={formData.email}
-                  readOnly
-                  className="w-full px-3 py-3 border border-gray-300 rounded-md bg-gray-100 text-gray-500 cursor-not-allowed"
-                />
-              </div>
-            </div>
-
-            {/* Second Row */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Teléfono
-                </label>
-                <input
-                  type="tel"
-                  value={formData.telefono}
-                  readOnly
-                  className="w-full px-3 py-3 border border-gray-300 rounded-md bg-gray-100 text-gray-500 cursor-not-allowed"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Método de pago
-                </label>
-                <div className="relative">
-                  <CreditCard className="absolute left-3 top-3 w-4 h-4 text-gray-400" />
-                  <input
-                    type="text"
-                    value={formData.metodoPago}
-                    readOnly
-                    className="w-full pl-10 pr-3 py-3 border border-gray-300 rounded-md bg-gray-100 text-gray-500 cursor-not-allowed"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Fecha de entrega
-                </label>
-                <div className="relative">
-                  <Calendar className="absolute left-3 top-3 w-4 h-4 text-gray-400" />
-                  <input
-                    type="date"
-                    value={formData.fechaEntrega}
-                    readOnly
-                    className="w-full pl-10 pr-3 py-3 border border-gray-300 rounded-md bg-gray-100 text-gray-500 cursor-not-allowed"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Cotización Information Section - SOLO LECTURA */}
-        <div className="mb-8">
-          <div className="flex items-center gap-2 mb-6">
-            <input type="checkbox" className="w-4 h-4" checked readOnly />
-            <label className="font-bold text-gray-700 text-lg">INFORMACIÓN DE LA COTIZACIÓN (Solo lectura)</label>
-          </div>
-          
-          <div className="space-y-6 bg-gray-50 p-6 rounded-lg">
-            {/* First Row */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Nombre de la cotización
-                </label>
-                <input
-                  type="text"
-                  value={formData.quoteName}
-                  readOnly
-                  className="w-full px-3 py-3 border border-gray-300 rounded-md bg-gray-100 text-gray-500 cursor-not-allowed"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Tipo de camión
-                </label>
-                <div className="relative">
-                  <Truck className="absolute left-3 top-3 w-4 h-4 text-gray-400" />
-                  <input
-                    type="text"
-                    value={formData.tipoCamion}
-                    readOnly
-                    className="w-full pl-10 pr-3 py-3 border border-gray-300 rounded-md bg-gray-100 text-gray-500 cursor-not-allowed"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Second Row */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Lugar de origen
-                </label>
-                <div className="relative">
-                  <MapPin className="absolute left-3 top-3 w-4 h-4 text-gray-400" />
-                  <input
-                    type="text"
-                    value={formData.lugarOrigen}
-                    readOnly
-                    className="w-full pl-10 pr-3 py-3 border border-gray-300 rounded-md bg-gray-100 text-gray-500 cursor-not-allowed"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Lugar de destino
-                </label>
-                <div className="relative">
-                  <MapPin className="absolute left-3 top-3 w-4 h-4 text-gray-400" />
-                  <input
-                    type="text"
-                    value={formData.lugarDestino}
-                    readOnly
-                    className="w-full pl-10 pr-3 py-3 border border-gray-300 rounded-md bg-gray-100 text-gray-500 cursor-not-allowed"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Description */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Descripción del servicio
-              </label>
-              <div className="relative">
-                <FileText className="absolute left-3 top-3 w-4 h-4 text-gray-400" />
-                <textarea
-                  value={formData.quoteDescription}
-                  readOnly
-                  rows={3}
-                  className="w-full pl-10 pr-3 py-3 border border-gray-300 rounded-md bg-gray-100 text-gray-500 cursor-not-allowed resize-none"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Costos Section - EDITABLE */}
-        <div className="mb-8">
-          <div className="flex items-center gap-2 mb-6">
-            <input type="checkbox" className="w-4 h-4" checked readOnly />
-            <label className="font-bold text-gray-700 text-lg">💰 COSTOS Y PRECIOS (Editable)</label>
-          </div>
-          
-          <div className="space-y-6 border-2 border-green-200 bg-green-50 p-6 rounded-lg">
-            {/* Precio principal */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  💲 Precio principal
-                </label>
-                <div className="relative">
-                  <DollarSign className="absolute left-3 top-3 w-4 h-4 text-green-600" />
-                  <input
-                    type="number"
-                    value={formData.price}
-                    onChange={(e) => handleInputChange('price', e.target.value)}
-                    placeholder="0.00"
-                    step="0.01"
-                    min="0"
-                    className="w-full pl-10 pr-3 py-3 border-2 border-green-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent bg-white"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Desglose de costos */}
-            <div className="bg-white p-6 rounded-lg border-2 border-green-300">
-              <h4 className="font-medium text-gray-700 mb-4 flex items-center gap-2">
-                <Package className="w-4 h-4 text-green-600" />
-                Desglose de costos
-              </h4>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    ⛽ Combustible
-                  </label>
-                  <input
-                    type="number"
-                    value={formData.combustible}
-                    onChange={(e) => handleInputChange('combustible', e.target.value)}
-                    placeholder="0.00"
-                    step="0.01"
-                    min="0"
-                    className="w-full px-3 py-2 border-2 border-green-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    🛣️ Peajes
-                  </label>
-                  <input
-                    type="number"
-                    value={formData.peajes}
-                    onChange={(e) => handleInputChange('peajes', e.target.value)}
-                    placeholder="0.00"
-                    step="0.01"
-                    min="0"
-                    className="w-full px-3 py-2 border-2 border-green-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    👨‍💼 Conductor
-                  </label>
-                  <input
-                    type="number"
-                    value={formData.conductor}
-                    onChange={(e) => handleInputChange('conductor', e.target.value)}
-                    placeholder="0.00"
-                    step="0.01"
-                    min="0"
-                    className="w-full px-3 py-2 border-2 border-green-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    📋 Otros gastos
-                  </label>
-                  <input
-                    type="number"
-                    value={formData.otros}
-                    onChange={(e) => handleInputChange('otros', e.target.value)}
-                    placeholder="0.00"
-                    step="0.01"
-                    min="0"
-                    className="w-full px-3 py-2 border-2 border-green-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    🏛️ Impuestos
-                  </label>
-                  <input
-                    type="number"
-                    value={formData.impuestos}
-                    onChange={(e) => handleInputChange('impuestos', e.target.value)}
-                    placeholder="0.00"
-                    step="0.01"
-                    min="0"
-                    className="w-full px-3 py-2 border-2 border-green-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  />
-                </div>
+        {/* Cards Container */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+          {/* Card Procesos Internos */}
+          <div className="bg-white rounded-2xl p-8 shadow-lg hover:shadow-2xl transition-all duration-300 hover:-translate-y-1 border border-gray-100">
+            <div className="flex flex-col items-center">
+              {/* Icon */}
+              <div className="w-20 h-20 bg-blue-50 rounded-full flex items-center justify-center mb-6">
+                <img src={gearsIcon} alt="Gears" className="w-12 h-12" />
               </div>
               
-              {/* Totales */}
-              <div className="mt-6 pt-4 border-t-2 border-green-200 bg-green-50 p-4 rounded">
-                <div className="flex justify-between items-center mb-2">
-                  <span className="text-sm font-medium text-gray-600">Subtotal:</span>
-                  <span className="text-sm font-bold text-gray-800">${subtotal.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-lg font-medium text-gray-700">Total:</span>
-                  <span className="text-xl font-bold text-green-600">${total.toFixed(2)}</span>
-                </div>
-              </div>
+              {/* Title */}
+              <h2 className="text-xl font-semibold text-gray-900 mb-4">
+                Procesos internos
+              </h2>
+              
+              {/* Description */}
+              <p className="text-sm text-gray-600 text-center mb-8 leading-relaxed">
+                Gestiona y optimiza tus flujos de trabajo internos, automatiza tareas y
+                mejora la eficiencia operativa
+              </p>
+              
+              {/* Button */}
+              <button 
+                onClick={() => navigate('/dashboard')}
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 px-6 rounded-lg transition-colors duration-200 shadow-md hover:shadow-lg"
+              >
+                Ingresar
+              </button>
             </div>
           </div>
-        </div>
 
-        {/* Estado Section */}
-        <div className="mb-8">
-          <div className="flex items-center gap-2 mb-6">
-            <input type="checkbox" className="w-4 h-4" checked readOnly />
-            <label className="font-bold text-gray-700 text-lg">ACCIONES DE ESTADO</label>
-          </div>
-          
-          <div className="flex flex-wrap gap-3">
-            {formData.status === 'pendiente' && (
-              <button
-                onClick={() => handleCambiarEstado('enviada')}
-                className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm"
+          {/* Card Procesos Externos */}
+          <div className="bg-white rounded-2xl p-8 shadow-lg hover:shadow-2xl transition-all duration-300 hover:-translate-y-1 border border-gray-100">
+            <div className="flex flex-col items-center">
+              {/* Icon */}
+              <div className="w-20 h-20 bg-purple-50 rounded-full flex items-center justify-center mb-6">
+                <img src={peopleIcon} alt="People" className="w-12 h-12" />
+              </div>
+              
+              {/* Title */}
+              <h2 className="text-xl font-semibold text-gray-900 mb-4">
+                Procesos externos
+              </h2>
+              
+              {/* Description */}
+              <p className="text-sm text-gray-600 text-center mb-8 leading-relaxed">
+                Colabora con tu equipo y stakeholders externos, coordina proyectos y mantén
+                comunicación efectiva
+              </p>
+              
+              {/* Button */}
+              <button 
+                onClick={() => navigate('/clientes')}
+                className="w-full bg-purple-600 hover:bg-purple-700 text-white font-medium py-3 px-6 rounded-lg transition-colors duration-200 shadow-md hover:shadow-lg"
               >
-                Marcar como Enviada
+                Ingresar
               </button>
-            )}
-            
-            {formData.status === 'enviada' && (
-              <>
-                <button
-                  onClick={() => handleCambiarEstado('aceptada')}
-                  className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors text-sm"
-                >
-                  Marcar como Aceptada
-                </button>
-                <button
-                  onClick={() => handleCambiarEstado('rechazada')}
-                  className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 transition-colors text-sm"
-                >
-                  Marcar como Rechazada
-                </button>
-              </>
-            )}
-            
-            {formData.status === 'aceptada' && (
-              <button
-                onClick={() => handleCambiarEstado('ejecutada')}
-                className="px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700 transition-colors text-sm"
-              >
-                Marcar como Ejecutada
-              </button>
-            )}
-            
-            {formData.status !== 'cancelada' && formData.status !== 'ejecutada' && (
-              <button
-                onClick={() => handleCambiarEstado('cancelada')}
-                className="px-4 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 transition-colors text-sm"
-              >
-                Cancelar
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex gap-4 justify-end">
-          <button 
-            onClick={handleGuardarBorrador}
-            disabled={isSubmitting || !hasChanges}
-            className="px-6 py-3 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors flex items-center gap-2 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Save className="w-4 h-4" />
-            {isSubmitting ? 'Guardando costos...' : 'Guardar cambios de costos'}
-          </button>
-        </div>
-
-        {/* Nota informativa */}
-        <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-          <div className="flex items-start gap-3">
-            <div className="text-blue-500 text-xl">ℹ️</div>
-            <div>
-              <h4 className="font-medium text-blue-800 mb-1">Información importante</h4>
-              <ul className="text-sm text-blue-700 space-y-1">
-                <li>• Solo puedes editar los campos relacionados con dinero (precios y costos)</li>
-                <li>• Los datos del cliente y la información de la cotización son de solo lectura</li>
-                <li>• Los totales se calculan automáticamente basándose en los costos que ingreses</li>
-                <li>• Para cambiar otros datos, contacta al administrador del sistema</li>
-              </ul>
             </div>
           </div>
         </div>
       </div>
     </div>
   );
-}
+};
+
+export default Seleccionar;

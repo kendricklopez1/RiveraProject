@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
+import { config } from '../../../config';
 import axios from 'axios';
+const API_URL = config.api.API_URL;
 
 const useDataCliente = () => {
   // Estados principales
@@ -12,6 +14,39 @@ const useDataCliente = () => {
   // Estados de filtros y búsqueda
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState('Newest');
+
+  const normalizeClient = (client, index = 0) => {
+    const contactoPrincipal = client?.contactoPrincipal || {};
+    return {
+      ...client,
+      _id: client?._id || client?.id || `temp-${index}`,
+      tipoCliente: client?.tipoCliente || 'natural',
+      // Naturales
+      firstName: client?.firstName || client?.firtsName || '',
+      lastName: client?.lastName || '',
+      idNumber: client?.idNumber || '',
+      birthDate: client?.birthDate || null,
+      // Corporativos
+      nombreEmpresa: client?.nombreEmpresa || '',
+      nombreComercial: client?.nombreComercial || '',
+      ruc: client?.ruc || '',
+      giroNegocio: client?.giroNegocio || '',
+      terminosPago: client?.terminosPago || 'contado',
+      direccionFacturacion: client?.direccionFacturacion || '',
+      contactoPrincipal: {
+        nombre: contactoPrincipal.nombre || '',
+        cargo: contactoPrincipal.cargo || '',
+        telefono: contactoPrincipal.telefono || '',
+        email: contactoPrincipal.email || ''
+      },
+      contactosAdicionales: client?.contactosAdicionales || [],
+      // Comunes
+      email: client?.email || '',
+      phone: client?.phone || '',
+      address: client?.address || '',
+      img: client?.img || ''
+    };
+  };
 
   // Cargar clientes al montar el componente
   useEffect(() => {
@@ -26,7 +61,7 @@ const useDataCliente = () => {
       
       console.log('🚀 Iniciando petición a la API de clientes...');
       
-      const response = await axios.get('https://riveraproject-5.onrender.com/api/clientes');
+      const response = await axios.get(`${API_URL}/clientes`, { withCredentials: true });
       
       console.log('📡 Status de la respuesta:', response.status);
       console.log('📋 Datos recibidos completos:', response.data);
@@ -70,20 +105,7 @@ const useDataCliente = () => {
       // Normalizar los datos de clientes
       const normalizedClients = clientsArray.map((client, index) => {
         console.log(`🔄 Normalizando cliente ${index + 1}:`, client);
-        
-        return {
-          ...client,
-          // Normalizar el campo firstName (tu API tiene "firtsName" con typo)
-          firstName: client.firstName || client.firtsName || '',
-          // Asegurar que todos los campos existan
-          lastName: client.lastName || '',
-          email: client.email || '',
-          idNumber: client.idNumber || '',
-          birthDate: client.birthDate || null,
-          phone: client.phone || '',
-          address: client.address || '',
-          _id: client._id || client.id || `temp-${index}`
-        };
+        return normalizeClient(client, index);
       });
 
       console.log("✅ Clientes normalizados:", normalizedClients);
@@ -97,7 +119,7 @@ const useDataCliente = () => {
       
       // Verificar si es un error de red
       if (error.message.includes('Network') || error.code === 'ERR_NETWORK') {
-        setError('No se puede conectar al servidor. Verifica que esté ejecutándose en https://riveraproject-5.onrender.com');
+        setError('No se puede conectar al servidor. Verifica que esté ejecutándose en https://riveraproject-production-933e.up.railway.app');
       } else if (error.response) {
         setError(`Error del servidor: ${error.response.status} - ${error.response.data?.message || 'Error desconocido'}`);
       } else {
@@ -114,19 +136,10 @@ const useDataCliente = () => {
   const addClient = async (clientData) => {
     try {
       console.log('➕ Agregando nuevo cliente:', clientData);
-      const response = await axios.post('https://riveraproject-5.onrender.com/api/clientes', clientData);
+      const response = await axios.post(`${API_URL}/clientes`, clientData, { withCredentials: true });
       
       const newClient = response.data.data || response.data;
-      const normalizedClient = {
-        ...newClient,
-        firstName: newClient.firstName || newClient.firtsName || '',
-        lastName: newClient.lastName || '',
-        email: newClient.email || '',
-        idNumber: newClient.idNumber || '',
-        birthDate: newClient.birthDate || null,
-        phone: newClient.phone || '',
-        address: newClient.address || ''
-      };
+      const normalizedClient = normalizeClient(newClient);
       
       setClients(prev => Array.isArray(prev) ? [...prev, normalizedClient] : [normalizedClient]);
       console.log('✅ Cliente agregado exitosamente');
@@ -144,19 +157,20 @@ const useDataCliente = () => {
   const updateClient = async (clientId, updateData) => {
     try {
       console.log(`📝 Actualizando cliente ${clientId}:`, updateData);
-      const response = await axios.put(`https://riveraproject-5.onrender.com/api/clientes/${clientId}`, updateData);
+      const tipo = updateData?.tipoCliente || selectedClient?.tipoCliente;
+      const isCorp = tipo === 'corporativo';
+      const url = isCorp
+        ? `${API_URL}/clientes/corporativo/${clientId}`
+        : `${API_URL}/clientes/${clientId}`;
+
+      const response = await axios.put(url, updateData, { withCredentials: true });
       
-      const updatedClientData = response.data.cliente || response.data.data || { ...selectedClient, ...updateData };
-      const updatedClient = {
-        ...updatedClientData,
-        firstName: updatedClientData.firstName || updatedClientData.firtsName || '',
-        lastName: updatedClientData.lastName || '',
-        email: updatedClientData.email || '',
-        idNumber: updatedClientData.idNumber || '',
-        birthDate: updatedClientData.birthDate || null,
-        phone: updatedClientData.phone || '',
-        address: updatedClientData.address || ''
-      };
+      const updatedClientData =
+        response.data?.cliente ||
+        response.data?.data?.cliente ||
+        response.data?.data ||
+        { ...selectedClient, ...updateData };
+      const updatedClient = normalizeClient(updatedClientData);
       
       setClients(prev => 
         Array.isArray(prev) 
@@ -175,6 +189,7 @@ const useDataCliente = () => {
       console.error('❌ Error al actualizar cliente:', error);
       return { 
         success: false, 
+        status: error.response?.status,
         error: error.response?.data?.message || 'Error al actualizar cliente' 
       };
     }
@@ -184,7 +199,7 @@ const useDataCliente = () => {
   const deleteClient = async (clientId) => {
     try {
       console.log(`🗑️ Eliminando cliente ${clientId}`);
-      await axios.delete(`https://riveraproject-5.onrender.com/api/clientes/${clientId}`);
+      await axios.delete(`${API_URL}/clientes/${clientId}`, { withCredentials: true });
       setClients(prev => Array.isArray(prev) ? prev.filter(client => client._id !== clientId) : []);
       
       // Limpiar selección si se elimina el cliente seleccionado
@@ -199,28 +214,49 @@ const useDataCliente = () => {
       console.error('❌ Error al eliminar cliente:', error);
       return { 
         success: false, 
+        status: error.response?.status,
         error: error.response?.data?.message || 'Error al eliminar cliente' 
       };
     }
   };
 
   // Función para filtrar clientes - WITH SAFETY CHECK
-  const filteredClients = Array.isArray(clients) ? clients.filter((client) =>
-    [client.firstName, client.lastName, client.idNumber, client.email]
+  const filteredClients = Array.isArray(clients) ? clients.filter((client) => {
+    const haystack = [
+      client.firstName,
+      client.lastName,
+      client.idNumber,
+      client.email,
+      client.nombreEmpresa,
+      client.nombreComercial,
+      client.ruc,
+      client.contactoPrincipal?.nombre,
+      client.contactoPrincipal?.email,
+      client.contactoPrincipal?.telefono
+    ]
+      .filter(Boolean)
       .join(' ')
-      .toLowerCase()
-      .includes(searchTerm.toLowerCase())
-  ) : [];
+      .toLowerCase();
+
+    return haystack.includes(searchTerm.toLowerCase());
+  }) : [];
 
   // Función para ordenar clientes - WITH SAFETY CHECK
   const sortedClients = Array.isArray(filteredClients) ? [...filteredClients].sort((a, b) => {
+    const nombreA = a?.tipoCliente === 'corporativo'
+      ? (a.nombreComercial || a.nombreEmpresa || '')
+      : `${a.firstName || ''} ${a.lastName || ''}`.trim();
+    const nombreB = b?.tipoCliente === 'corporativo'
+      ? (b.nombreComercial || b.nombreEmpresa || '')
+      : `${b.firstName || ''} ${b.lastName || ''}`.trim();
+
     switch (sortBy) {
       case 'Newest':
         return new Date(b.createdAt || b._id) - new Date(a.createdAt || a._id);
       case 'Oldest':
         return new Date(a.createdAt || a._id) - new Date(b.createdAt || b._id);
       case 'Name':
-        return `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`);
+        return nombreA.localeCompare(nombreB);
       case 'Email':
         return a.email.localeCompare(b.email);
       default:

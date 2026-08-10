@@ -1,6 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { config } from '../../../config';
 import axios from "axios";
+import Swal from 'sweetalert2';
+
+const API_URL = config.api.API_URL;
 
 const useDataProveedores = () => {
   // Estados principales
@@ -21,12 +25,22 @@ const useDataProveedores = () => {
   
   const navigate = useNavigate();
 
+  const showNoPermission = () => {
+    Swal.fire({
+      title: 'Acceso restringido',
+      html: 'No tienes permiso, contacta con un administrador',
+      icon: 'info',
+      confirmButtonText: 'Entendido',
+      confirmButtonColor: '#2563eb'
+    });
+  };
+
   // Cargar proveedores al iniciar
   useEffect(() => {
     const fetchProveedores = async () => {
       try {
         setLoading(true);
-        const response = await axios.get('https://riveraproject-5.onrender.com/api/proveedores');
+        const response = await axios.get(`${API_URL}/proveedores`);
         setProveedores(response.data);
         setError(null);
       } catch (error) {
@@ -42,7 +56,16 @@ const useDataProveedores = () => {
 
   // Filtrar proveedores
   const filterProveedores = proveedores.filter((proveedor) => 
-    [proveedor.companyName, proveedor.email, proveedor.partDescription, proveedor.phone]
+    [
+      proveedor.companyName || '',
+      proveedor.email || '',
+      proveedor.partDescription || '',
+      proveedor.phone || '',
+      proveedor?.contactoPrincipal?.nombre || '',
+      proveedor?.contactoPrincipal?.cargo || '',
+      proveedor?.contactoPrincipal?.telefono || '',
+      proveedor?.contactoPrincipal?.email || ''
+    ]
       .join(' ')
       .toLowerCase()
       .includes(searchTerm.toLowerCase())
@@ -74,7 +97,7 @@ const useDataProveedores = () => {
   const confirmDelete = async () => {
     setShowConfirmDelete(false);
     try {
-      await axios.delete(`https://riveraproject-5.onrender.com/api/proveedores/${selectedProveedor._id}`);
+      await axios.delete(`${API_URL}/proveedores/${selectedProveedor._id}`);
       setProveedores(proveedores.filter(prov => prov._id !== selectedProveedor._id));
       console.log("Proveedor eliminado:", selectedProveedor);
       setShowDetailView(false);
@@ -83,6 +106,10 @@ const useDataProveedores = () => {
       setShowSuccessAlert(true);
     } catch (error) {
       console.error("Error al eliminar proveedor:", error);
+      if (error.response?.status === 403) {
+        showNoPermission();
+        return;
+      }
       setError("Error al eliminar el proveedor");
     }
   };
@@ -96,6 +123,7 @@ const useDataProveedores = () => {
     try {
       // Los nombres de los campos ahora coinciden con la estructura del backend
       const updatedData = {};
+      const contactoPrincipal = {};
       
       // Solo incluir campos que no estén vacíos
       if (formData.companyName && formData.companyName.trim()) {
@@ -117,8 +145,25 @@ const useDataProveedores = () => {
         updatedData.rubro = formData.rubro;
       }
 
+      if (formData.contactoNombre && formData.contactoNombre.trim()) {
+        contactoPrincipal.nombre = formData.contactoNombre;
+      }
+      if (formData.contactoCargo && formData.contactoCargo.trim()) {
+        contactoPrincipal.cargo = formData.contactoCargo;
+      }
+      if (formData.contactoTelefono && formData.contactoTelefono.trim()) {
+        contactoPrincipal.telefono = formData.contactoTelefono;
+      }
+      if (formData.contactoEmail && formData.contactoEmail.trim()) {
+        contactoPrincipal.email = formData.contactoEmail;
+      }
+
+      if (Object.keys(contactoPrincipal).length) {
+        updatedData.contactoPrincipal = contactoPrincipal;
+      }
+
       const response = await axios.put(
-        `https://riveraproject-5.onrender.com/api/proveedores/${selectedProveedor._id}`, 
+        `${API_URL}/proveedores/${selectedProveedor._id}`, 
         updatedData
       );
       
@@ -130,7 +175,14 @@ const useDataProveedores = () => {
       ));
       
       // Actualizar el proveedor seleccionado
-      setSelectedProveedor({ ...selectedProveedor, ...updatedData });
+      const updatedProveedor = { ...selectedProveedor, ...updatedData };
+      if (updatedData.contactoPrincipal) {
+        updatedProveedor.contactoPrincipal = {
+          ...(selectedProveedor.contactoPrincipal || {}),
+          ...updatedData.contactoPrincipal
+        };
+      }
+      setSelectedProveedor(updatedProveedor);
       
       console.log("Proveedor actualizado:", response.data);
       
@@ -139,6 +191,10 @@ const useDataProveedores = () => {
       setShowSuccessAlert(true);
     } catch (error) {
       console.error("Error al actualizar proveedor:", error);
+      if (error.response?.status === 403) {
+        showNoPermission();
+        return;
+      }
       setError("Error al actualizar el proveedor");
     }
   };
@@ -172,7 +228,7 @@ const useDataProveedores = () => {
   const refreshProveedores = async () => {
     try {
       setLoading(true);
-      const response = await axios.get('https://riveraproject-5.onrender.com/api/proveedores');
+      const response = await axios.get(`${API_URL}/proveedores`);
       setProveedores(response.data);
       setError(null);
     } catch (error) {

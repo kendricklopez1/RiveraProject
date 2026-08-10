@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useEmployeeManagement from '../../components/Empleados/hooks/useDataEmpleado';
+import { usePermissions } from '../../hooks/usePermissions';
 
 // Importar componentes UI
 import SweetAlert from '../../components/UIEmpleados/SweetAlert';
@@ -16,7 +17,12 @@ import EmployeeRow from '../../components/Empleados/EmployeeRow';
 import EmployeeDetailPanel from '../../components/Empleados/EmployeDetailsPanel';
 import EditEmployeeModal from '../../components/Empleados/EditEmployeeModal';
 
+import { useTutorial } from '../../hooks/useTutorial';
+import '../../styles/tutorial-global.css';
+import { HelpCircle } from 'lucide-react';
+
 const Employee = () => {
+  const { canDelete } = usePermissions();
   const {
     empleados,
     selectedEmpleados,
@@ -46,6 +52,8 @@ const Employee = () => {
     selectEmpleado,
     closeDetailView
   } = useEmployeeManagement();
+
+  const { startTutorial, hasCompleted } = useTutorial('empleados');
 
   // Estados para paginación
   const [currentPage, setCurrentPage] = useState(1);
@@ -180,6 +188,8 @@ const Employee = () => {
                 setSortBy={setSortBy}
                 filterEmpleados={filterEmpleados}
                 handleContinue={handleContinue}
+                onStartTutorial={startTutorial}
+                hasCompletedTutorial={hasCompleted}
               />
             </div>
 

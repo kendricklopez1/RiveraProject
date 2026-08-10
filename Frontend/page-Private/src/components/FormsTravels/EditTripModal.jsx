@@ -1,7 +1,10 @@
 // FormsTravels/EditTripModal.jsx - VERSIÓN COMPLETAMENTE CORREGIDA
 import React, { useState, useEffect } from 'react';
+import { config } from '../../config';
 import { ArrowLeft, Truck, User, Calendar, Clock, AlertCircle, X, Edit } from 'lucide-react';
 import Swal from 'sweetalert2';
+
+const API_URL = config.api.API_URL;
 
 // 🎉 FUNCIÓN PARA MOSTRAR ALERTA DE ÉXITO
 const showUpdateSuccessAlert = (onConfirm) => {
@@ -89,14 +92,18 @@ const EditTripModal = ({
 
       // Cargar solo camiones y conductores
       const [camionesData, conductoresData] = await Promise.allSettled([
-        cargarDatos('https://riveraproject-5.onrender.com/api/camiones', 'Camiones'),
-        cargarDatos('https://riveraproject-5.onrender.com/api/motoristas', 'Motoristas')
+        cargarDatos(`${API_URL}/camiones`, 'Camiones'),
+        cargarDatos(`${API_URL}/motoristas`, 'Motoristas')
       ]);
 
-      // Procesar camiones
+      // Procesar camiones - Filtrar los que están en mantenimiento
       if (camionesData.status === 'fulfilled') {
-        setCamiones(camionesData.value);
-        console.log(`✅ Camiones cargados: ${camionesData.value.length}`);
+        const camionesDisponibles = camionesData.value.filter((c) => {
+          const estado = String(c.state || c.estado || "").toUpperCase().replace(/\s+/g, "_");
+          return estado !== "MANTENIMIENTO" && estado !== "EN_MANTENIMIENTO" && estado !== "NO_DISPONIBLE";
+        });
+        setCamiones(camionesDisponibles);
+        console.log(`✅ Camiones disponibles: ${camionesDisponibles.length} de ${camionesData.value.length}`);
       } else {
         setCamiones([]);
       }

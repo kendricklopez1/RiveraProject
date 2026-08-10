@@ -55,8 +55,12 @@ const validateGasolineLevel = (level) => {
  * @returns {boolean} - true si es válido
  */
 const validateTruckState = (state) => {
-  const validStates = ['DISPONIBLE', 'EN RUTA', 'MANTENIMIENTO', 'FUERA DE SERVICIO'];
-  return validStates.includes(state?.toUpperCase());
+  // Validar que state sea un string
+  if (typeof state !== 'string') {
+    return false;
+  }
+  const validStates = ['DISPONIBLE', 'EN RUTA', 'MANTENIMIENTO', 'NO DISPONIBLE'];
+  return validStates.includes(state.toUpperCase());
 };
 
 /**
@@ -103,7 +107,6 @@ camionesController.getById = async (req, res) => {
   try {
     const { id } = req.params;
 
-    // Validar que el ID sea válido
     if (!isValidObjectId(id)) {
       return res.status(400).json({ 
         message: "ID de camión inválido",
@@ -112,8 +115,8 @@ camionesController.getById = async (req, res) => {
     }
 
     const camion = await camionesMod.findById(id)
-      .populate("driverId")
-      .populate("supplierId");
+      .populate("driverId");
+      // ✅ .populate("supplierId") ELIMINADO
 
     if (!camion) {
       return res.status(404).json({ 
@@ -399,26 +402,56 @@ const calculateTruckStats = async (camion, allCamiones) => {
  * Agregar un nuevo camión
  * POST /camiones
  */
+/**
+ * Agregar un nuevo camión
+ * POST /camiones
+ */
 camionesController.post = async (req, res) => {
   try {
-    const {
-      name,
-      brand,
-      model,
-      state,
-      gasolineLevel,
-      age,
-      ciculatioCard,
-      licensePlate,
-      description,
-      supplierId,
-      driverId,
-    } = req.body;
-
-    // Validar campos requeridos
-    const requiredFields = ['name', 'brand', 'model', 'licensePlate'];
-    const validation = validateRequiredFields(req.body, requiredFields);
+    console.log('=== DATOS RECIBIDOS EN BACKEND ===');
+    console.log('req.body:', req.body);
+    console.log('req.files:', req.files);
+    console.log('Campos en req.body:', Object.keys(req.body));
     
+    // ✅ Helper para normalizar campos que pueden venir como arrays
+    const normalizeField = (field) => {
+      if (Array.isArray(field)) {
+        return field[0]; // Tomar el primer elemento si es array
+      }
+      return field;
+    };
+    
+    const {
+      name: rawName,
+      brand: rawBrand,
+      model: rawModel,
+      state: rawState,
+      gasolineLevel: rawGasolineLevel,
+      age: rawAge,
+      ciculatioCard: rawCiculatioCard,
+      licensePlate: rawLicensePlate,
+      description: rawDescription,
+      driverId: rawDriverId,
+      salario: rawSalario,
+      // ✅ supplierId ELIMINADO - ya no se necesita
+    } = req.body;
+    
+    // Normalizar todos los campos
+    const name = normalizeField(rawName);
+    const brand = normalizeField(rawBrand);
+    const model = normalizeField(rawModel);
+    const state = normalizeField(rawState);
+    const gasolineLevel = normalizeField(rawGasolineLevel);
+    const age = normalizeField(rawAge);
+    const ciculatioCard = normalizeField(rawCiculatioCard);
+    const licensePlate = normalizeField(rawLicensePlate);
+    const description = normalizeField(rawDescription);
+    const driverId = normalizeField(rawDriverId);
+    const salario = normalizeField(rawSalario);
+
+    const requiredFields = ['licensePlate'];
+    const validation = validateRequiredFields(req.body, requiredFields);
+
     if (!validation.isValid) {
       return res.status(400).json({
         message: "Faltan campos requeridos",
@@ -426,7 +459,15 @@ camionesController.post = async (req, res) => {
       });
     }
 
-    // Validar nivel de gasolina si se proporciona
+    // === VALIDACIÓN DE SALARIO ===
+    const SALARIO_MINIMO_ES = 365;
+    if (salario && Number(salario) < SALARIO_MINIMO_ES) {
+      return res.status(400).json({
+        message: "Salario inválido",
+        error: `El salario no puede ser menor al salario mínimo de $${SALARIO_MINIMO_ES}`
+      });
+    }
+
     if (gasolineLevel && !validateGasolineLevel(gasolineLevel)) {
       return res.status(400).json({
         message: "Nivel de gasolina inválido",
@@ -434,23 +475,8 @@ camionesController.post = async (req, res) => {
       });
     }
 
-    // Validar estado si se proporciona
-    if (state && !validateTruckState(state)) {
-      return res.status(400).json({
-        message: "Estado de camión inválido",
-        error: "Estados válidos: DISPONIBLE, EN RUTA, MANTENIMIENTO, FUERA DE SERVICIO"
-      });
-    }
+    // ✅ Validación de estado eliminada - siempre se crea como DISPONIBLE
 
-    // Validar placa de circulación
-    if (!validateLicensePlate(licensePlate)) {
-      return res.status(400).json({
-        message: "Placa de circulación inválida",
-        error: "La placa debe tener entre 6 y 8 caracteres alfanuméricos"
-      });
-    }
-
-    // Validar edad si se proporciona
     const currentYear = new Date().getFullYear();
     if (age && (age < 1990 || age > currentYear)) {
       return res.status(400).json({
@@ -459,26 +485,23 @@ camionesController.post = async (req, res) => {
       });
     }
 
-    // Validar IDs de proveedor y conductor si se proporcionan
-    if (supplierId && !isValidObjectId(supplierId)) {
-      return res.status(400).json({
-        message: "ID de proveedor inválido",
-        error: "El ID del proveedor no tiene un formato válido"
-      });
-    }
+    // ✅ VALIDACIÓN DE supplierId ELIMINADA
 
-    if (driverId && !isValidObjectId(driverId)) {
+    // ✅ Validar driverId solo si viene, es string y no está vacío
+    if (driverId && typeof driverId === 'string' && driverId.trim() !== '' && !isValidObjectId(driverId.trim())) {
       return res.status(400).json({
         message: "ID de conductor inválido",
         error: "El ID del conductor no tiene un formato válido"
       });
     }
 
-    // Verificar que no exista otro camión con la misma placa
-    const existingTruck = await camionesMod.findOne({ 
-      licensePlate: licensePlate.toUpperCase() 
-    });
+    console.log('=== BUSCANDO CAMIÓN DUPLICADO ===');
+    console.log('Buscando placa:', licensePlate.toUpperCase());
     
+    const existingTruck = await camionesMod.findOne({
+      licensePlate: licensePlate.toUpperCase()
+    });
+
     if (existingTruck) {
       return res.status(409).json({
         message: "Placa de circulación duplicada",
@@ -486,11 +509,10 @@ camionesController.post = async (req, res) => {
       });
     }
 
-    // Manejar subida de imagen a Cloudinary
     let imgUrl = "";
-    if (req.file) {
+    if (req.files && req.files.img && req.files.img[0]) {
       try {
-        const result = await cloudinary.uploader.upload(req.file.path, {
+        const result = await cloudinary.uploader.upload(req.files.img[0].path, {
           folder: "public",
           allowed_formats: ["png", "jpg", "jpeg"],
           transformation: [
@@ -499,56 +521,119 @@ camionesController.post = async (req, res) => {
           ]
         });
         imgUrl = result.secure_url;
+        console.log('✅ Imagen del camión subida:', imgUrl);
       } catch (uploadError) {
+        console.error('❌ Error subiendo imagen:', uploadError);
         return res.status(400).json({
-          message: "Error al subir la imagen",
+          message: "Error al subir la imagen del camión",
           error: "No se pudo procesar la imagen proporcionada"
         });
       }
+    } else {
+      console.log('ℹ️ No se recibió imagen del camión');
     }
 
-    // Crear nuevo camión
+    let circulationCardImageUrl = "";
+    if (req.files && req.files.circulationCardImage && req.files.circulationCardImage[0]) {
+      try {
+        const result = await cloudinary.uploader.upload(req.files.circulationCardImage[0].path, {
+          folder: "circulation-cards",
+          allowed_formats: ["png", "jpg", "jpeg"],
+          transformation: [
+            { width: 800, height: 600, crop: "fill" },
+            { quality: "auto" }
+          ]
+        });
+        circulationCardImageUrl = result.secure_url;
+        console.log('✅ Imagen de tarjeta subida:', circulationCardImageUrl);
+      } catch (uploadError) {
+        console.error('❌ Error subiendo tarjeta:', uploadError);
+        return res.status(400).json({
+          message: "Error al subir la imagen de la tarjeta de circulación",
+          error: "No se pudo procesar la imagen de la tarjeta de circulación"
+        });
+      }
+    } else {
+      console.log('ℹ️ No se recibió imagen de tarjeta de circulación');
+    }
+
+    console.log('=== VALIDACIONES COMPLETADAS ===');
+    
+    // Procesar fecha de circulación
+    let processedDate = undefined;
+    if (ciculatioCard) {
+      try {
+        processedDate = new Date(ciculatioCard);
+        if (isNaN(processedDate.getTime())) {
+          console.log('Fecha inválida, usando undefined');
+          processedDate = undefined;
+        } else {
+          console.log('Fecha válida procesada:', processedDate);
+        }
+      } catch (dateError) {
+        console.log('Error procesando fecha:', dateError.message);
+        processedDate = undefined;
+      }
+    }
+
+    console.log('=== CREANDO DOCUMENTO CAMIÓN ===');
+
     const newCamion = new camionesMod({
-      name: name.trim(),
-      brand: brand.trim(),
-      model: model.trim(),
-      state: state?.toUpperCase() || 'DISPONIBLE',
-      gasolineLevel: gasolineLevel || 4,
-      age,
-      ciculatioCard: ciculatioCard?.trim(),
+      name: name?.trim() || licensePlate.toUpperCase(),
+      brand: brand?.trim() || undefined,
+      model: model?.trim() || undefined,
+      state: 'DISPONIBLE', // ✅ SIEMPRE DISPONIBLE al crear un camión nuevo
+      gasolineLevel: gasolineLevel ? Number(gasolineLevel) : 4,
+      age: age ? Number(age) : undefined,
+      ciculatioCard: processedDate,
+      circulationCardImage: circulationCardImageUrl || undefined,
       licensePlate: licensePlate.toUpperCase(),
-      description: description?.trim(),
-      supplierId,
-      driverId,
-      img: imgUrl,
+      description: description?.trim() || undefined,
+      driverId: (driverId && typeof driverId === 'string' && driverId.trim() !== '') ? driverId.trim() : undefined,
+      // ✅ supplierId ELIMINADO
+      salario: salario ? Number(salario) : undefined,
+      img: imgUrl || undefined,
     });
 
-    await newCamion.save();
+    console.log('=== GUARDANDO EN BASE DE DATOS ===');
+    console.log('Documento a guardar:', newCamion);
 
-    res.status(201).json({ 
+    await newCamion.save();
+    
+    console.log('=== CAMIÓN GUARDADO EXITOSAMENTE ===');
+    console.log('ID generado:', newCamion._id);
+    
+    res.status(201).json({
       message: "Camión agregado correctamente",
       data: {
         id: newCamion._id,
         name: newCamion.name,
-        licensePlate: newCamion.licensePlate
+        licensePlate: newCamion.licensePlate,
+        salario: newCamion.salario,
       }
     });
   } catch (error) {
-    // Manejar errores específicos de MongoDB
+    console.error('❌ ERROR COMPLETO:', error);
+    
     if (error.code === 11000) {
       return res.status(409).json({
         message: "Datos duplicados",
         error: "Ya existe un camión con esos datos"
       });
     }
-    
-    res.status(500).json({ 
-      message: "Error interno del servidor al agregar camión", 
-      error: error.message 
+
+    res.status(500).json({
+      message: "Error interno del servidor al agregar camión",
+      error: error.message
     });
   }
 };
 
+
+/**
+ * Actualizar un camión existente
+ * PUT /camiones/:id
+ */
 /**
  * Actualizar un camión existente
  * PUT /camiones/:id
@@ -556,8 +641,7 @@ camionesController.post = async (req, res) => {
 camionesController.put = async (req, res) => {
   try {
     const { id } = req.params;
-    
-    // Validar que el ID sea válido
+
     if (!isValidObjectId(id)) {
       return res.status(400).json({
         message: "ID de camión inválido",
@@ -565,7 +649,6 @@ camionesController.put = async (req, res) => {
       });
     }
 
-    // Verificar que el camión existe
     const existingCamion = await camionesMod.findById(id);
     if (!existingCamion) {
       return res.status(404).json({
@@ -584,11 +667,19 @@ camionesController.put = async (req, res) => {
       ciculatioCard,
       licensePlate,
       description,
-      supplierId,
       driverId,
+      salario,
+      // ✅ supplierId ELIMINADO
     } = req.body;
 
-    // Validar campos si se proporcionan
+    const SALARIO_MINIMO_ES = 365;
+    if (salario !== undefined && Number(salario) < SALARIO_MINIMO_ES) {
+      return res.status(400).json({
+        message: "Salario inválido",
+        error: `El salario no puede ser menor al salario mínimo de $${SALARIO_MINIMO_ES}`
+      });
+    }
+
     if (gasolineLevel && !validateGasolineLevel(gasolineLevel)) {
       return res.status(400).json({
         message: "Nivel de gasolina inválido",
@@ -599,7 +690,7 @@ camionesController.put = async (req, res) => {
     if (state && !validateTruckState(state)) {
       return res.status(400).json({
         message: "Estado de camión inválido",
-        error: "Estados válidos: DISPONIBLE, EN RUTA, MANTENIMIENTO, FUERA DE SERVICIO"
+        error: "Estados válidos: DISPONIBLE, EN RUTA, MANTENIMIENTO, NO DISPONIBLE"
       });
     }
 
@@ -610,7 +701,6 @@ camionesController.put = async (req, res) => {
       });
     }
 
-    // Validar edad si se proporciona
     const currentYear = new Date().getFullYear();
     if (age && (age < 1990 || age > currentYear)) {
       return res.status(400).json({
@@ -619,28 +709,21 @@ camionesController.put = async (req, res) => {
       });
     }
 
-    // Validar IDs si se proporcionan
-    if (supplierId && !isValidObjectId(supplierId)) {
-      return res.status(400).json({
-        message: "ID de proveedor inválido",
-        error: "El ID del proveedor no tiene un formato válido"
-      });
-    }
+    // ✅ VALIDACIÓN DE supplierId ELIMINADA
 
-    if (driverId && !isValidObjectId(driverId)) {
+    if (driverId && driverId.trim() !== '' && !isValidObjectId(driverId)) {
       return res.status(400).json({
         message: "ID de conductor inválido",
         error: "El ID del conductor no tiene un formato válido"
       });
     }
 
-    // Verificar unicidad de placa si se está actualizando
     if (licensePlate && licensePlate !== existingCamion.licensePlate) {
-      const duplicatePlate = await camionesMod.findOne({ 
+      const duplicatePlate = await camionesMod.findOne({
         licensePlate: licensePlate.toUpperCase(),
         _id: { $ne: id }
       });
-      
+
       if (duplicatePlate) {
         return res.status(409).json({
           message: "Placa de circulación duplicada",
@@ -649,11 +732,11 @@ camionesController.put = async (req, res) => {
       }
     }
 
-    // Manejar subida de imagen a Cloudinary
+    // ✅ Procesar imagen del camión
     let imgUrl = "";
-    if (req.file) {
+    if (req.files && req.files.img && req.files.img[0]) {
       try {
-        const result = await cloudinary.uploader.upload(req.file.path, {
+        const result = await cloudinary.uploader.upload(req.files.img[0].path, {
           folder: "public",
           allowed_formats: ["png", "jpg", "jpeg"],
           transformation: [
@@ -664,15 +747,34 @@ camionesController.put = async (req, res) => {
         imgUrl = result.secure_url;
       } catch (uploadError) {
         return res.status(400).json({
-          message: "Error al subir la imagen",
+          message: "Error al subir la imagen del camión",
           error: "No se pudo procesar la imagen proporcionada"
         });
       }
     }
 
-    // Preparar datos para actualización (solo campos proporcionados)
+    // ✅ Procesar imagen de tarjeta de circulación
+    let circulationCardImageUrl = "";
+    if (req.files && req.files.circulationCardImage && req.files.circulationCardImage[0]) {
+      try {
+        const result = await cloudinary.uploader.upload(req.files.circulationCardImage[0].path, {
+          folder: "circulation-cards",
+          allowed_formats: ["png", "jpg", "jpeg"],
+          transformation: [
+            { width: 800, height: 600, crop: "fill" },
+            { quality: "auto" }
+          ]
+        });
+        circulationCardImageUrl = result.secure_url;
+      } catch (uploadError) {
+        return res.status(400).json({
+          message: "Error al subir la imagen de la tarjeta de circulación",
+          error: "No se pudo procesar la imagen de la tarjeta"
+        });
+      }
+    }
+
     const updatedTruck = {};
-    
     if (name) updatedTruck.name = name.trim();
     if (brand) updatedTruck.brand = brand.trim();
     if (model) updatedTruck.model = model.trim();
@@ -682,37 +784,39 @@ camionesController.put = async (req, res) => {
     if (ciculatioCard) updatedTruck.ciculatioCard = ciculatioCard.trim();
     if (licensePlate) updatedTruck.licensePlate = licensePlate.toUpperCase();
     if (description !== undefined) updatedTruck.description = description?.trim();
-    if (supplierId !== undefined) updatedTruck.supplierId = supplierId;
     if (driverId !== undefined) updatedTruck.driverId = driverId;
     if (imgUrl) updatedTruck.img = imgUrl;
+    if (circulationCardImageUrl) updatedTruck.circulationCardImage = circulationCardImageUrl; // ✅ Nueva imagen
+    if (salario !== undefined) updatedTruck.salario = Number(salario);
+    // ✅ supplierId ELIMINADO
 
-    // Actualizar camión
     const updatedCamion = await camionesMod.findByIdAndUpdate(
-      id, 
-      updatedTruck, 
+      id,
+      updatedTruck,
       { new: true, runValidators: true }
     );
 
-    res.status(200).json({ 
+    res.status(200).json({
       message: "Camión actualizado correctamente",
       data: {
         id: updatedCamion._id,
         name: updatedCamion.name,
-        licensePlate: updatedCamion.licensePlate
+        licensePlate: updatedCamion.licensePlate,
+        salario: updatedCamion.salario
       }
     });
+
   } catch (error) {
-    // Manejar errores específicos de MongoDB
     if (error.code === 11000) {
       return res.status(409).json({
         message: "Datos duplicados",
         error: "Ya existe un camión con esos datos"
       });
     }
-    
-    res.status(500).json({ 
-      message: "Error interno del servidor al actualizar camión", 
-      error: error.message 
+
+    res.status(500).json({
+      message: "Error interno del servidor al actualizar camión",
+      error: error.message
     });
   }
 };

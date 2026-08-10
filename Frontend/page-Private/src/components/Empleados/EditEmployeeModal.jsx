@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react'; 
 import { Eye, EyeOff } from 'lucide-react';
 
 const EditEmployeeModal = ({ isOpen, onClose, onSave, employee, uploading }) => {
@@ -8,8 +8,13 @@ const EditEmployeeModal = ({ isOpen, onClose, onSave, employee, uploading }) => 
     phone: '',
     address: '',
     password: '',
+    salario: '',
     img: null,
-    email: ''
+    email: '',
+    // ✅ NUEVOS CAMPOS
+    rol: 'Operativo',
+    planillaTipo: 'Semanal',
+    cuentaDesactivada: false,
   });
 
   const [showPassword, setShowPassword] = useState(false);
@@ -20,10 +25,10 @@ const EditEmployeeModal = ({ isOpen, onClose, onSave, employee, uploading }) => 
     const cleanLastName = (lastName || '').trim().toLowerCase().replace(/\s+/g, '');
     
     if (!cleanName && !cleanLastName) return '';
-    if (!cleanName) return `${cleanLastName}@empresa.com`;
-    if (!cleanLastName) return `${cleanName}@empresa.com`;
+    if (!cleanName) return `${cleanLastName}@rivera.com`;
+    if (!cleanLastName) return `${cleanName}@rivera.com`;
     
-    return `${cleanName}.${cleanLastName}@empresa.com`;
+    return `${cleanName}.${cleanLastName}@rivera.com`;
   };
 
   // USEEFFECT PRINCIPAL - Cargar datos del empleado
@@ -37,8 +42,13 @@ const EditEmployeeModal = ({ isOpen, onClose, onSave, employee, uploading }) => 
         phone: employee.phone || '',
         address: employee.address || '',
         password: '', // La contraseña siempre empieza vacía por seguridad
+        salario: employee.salario ?? '', // ✅ no perder 0
         img: null,    // Para nuevas imágenes
-        email: employee.email || ''
+        email: employee.email || '',
+        // ✅ cargar nuevos campos con defaults válidos
+        rol: employee.rol || 'Operativo',
+        planillaTipo: employee.planillaTipo || 'Semanal',
+        cuentaDesactivada: employee.cuentaDesactivada === true,
       });
       
       setShowPassword(false);
@@ -49,7 +59,10 @@ const EditEmployeeModal = ({ isOpen, onClose, onSave, employee, uploading }) => 
         lastName: employee.lastName || '',
         phone: employee.phone || '',
         address: employee.address || '',
-        email: employee.email || ''
+        salario: employee.salario ?? '',
+        email: employee.email || '',
+        rol: employee.rol || 'Operativo',
+        planillaTipo: employee.planillaTipo || 'Semanal',
       });
     }
   }, [employee, isOpen]);
@@ -66,13 +79,18 @@ const EditEmployeeModal = ({ isOpen, onClose, onSave, employee, uploading }) => 
         phone: employee.phone || '',
         address: employee.address || '',
         password: '',
+        salario: employee.salario ?? '',
         img: null,
-        email: employee.email || ''
+        email: employee.email || '',
+        // ✅ nuevos campos
+        rol: employee.rol || 'Operativo',
+        planillaTipo: employee.planillaTipo || 'Semanal',
+        cuentaDesactivada: employee.cuentaDesactivada === true,
       });
       
       setImagePreview(employee.img || null);
     }
-  }, [employee, isOpen, uploading]); // Incluir uploading para evitar conflictos
+  }, [employee, isOpen, uploading]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -83,17 +101,20 @@ const EditEmployeeModal = ({ isOpen, onClose, onSave, employee, uploading }) => 
         [name]: value
       };
       
-      if (name === 'name' || name === 'lastName') {
-        const currentName = name === 'name' ? value : (prev.name || employee?.name || '');
-        const currentLastName = name === 'lastName' ? value : (prev.lastName || employee?.lastName || '');
-        
-        if (currentName.trim() || currentLastName.trim()) {
-          newFormData.email = generateEmail(currentName, currentLastName);
-        }
-      }
-      
       return newFormData;
     });
+  };
+
+  // Manejo especial para el campo de salario
+  const handleSalaryChange = (e) => {
+    const value = e.target.value;
+    // Permitir solo números y punto decimal
+    if (value === '' || /^\d*\.?\d*$/.test(value)) {
+      setFormData(prev => ({
+        ...prev,
+        salario: value
+      }));
+    }
   };
 
   const handleImageChange = (e) => {
@@ -158,10 +179,28 @@ const EditEmployeeModal = ({ isOpen, onClose, onSave, employee, uploading }) => 
       formDataToSend.append('password', formData.password.trim());
       console.log('✅ Agregando contraseña: [OCULTA]');
     }
+    if (formData.salario !== '' && formData.salario !== null && formData.salario !== undefined) {
+      formDataToSend.append('salario', parseFloat(formData.salario));
+      console.log('✅ Agregando salario:', parseFloat(formData.salario));
+    }
+
+    // ✅ NUEVOS CAMPOS: Rol y Planilla
+    if (formData.rol && formData.rol.trim()) {
+      formDataToSend.append('rol', formData.rol.trim());
+      console.log('✅ Agregando rol:', formData.rol.trim());
+    }
+    if (formData.planillaTipo && formData.planillaTipo.trim()) {
+      formDataToSend.append('planillaTipo', formData.planillaTipo.trim());
+      console.log('✅ Agregando planillaTipo:', formData.planillaTipo.trim());
+    }
+    formDataToSend.append('cuentaDesactivada', String(Boolean(formData.cuentaDesactivada)));
+
+    // ✅ Email ahora es editable y se envía
     if (formData.email && formData.email.trim()) {
       formDataToSend.append('email', formData.email.trim());
       console.log('✅ Agregando email:', formData.email.trim());
     }
+
     if (formData.img instanceof File) {
       formDataToSend.append('img', formData.img);
       console.log('✅ Agregando nueva imagen:', formData.img.name);
@@ -360,22 +399,16 @@ const EditEmployeeModal = ({ isOpen, onClose, onSave, employee, uploading }) => 
             <div className="grid grid-cols-2 gap-6">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Email {formData.name || formData.lastName ? '(actualizándose automáticamente)' : '(actual)'}
+                  Email
                 </label>
                 <input
                   type="email"
                   name="email"
                   value={formData.email}
-                  readOnly
+                  onChange={handleInputChange}
                   placeholder={employee?.email || "Email del empleado"}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg bg-gray-50 text-sm text-gray-700 cursor-not-allowed"
+                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all duration-200 text-base text-gray-900 bg-white"
                 />
-                <p className="text-xs text-gray-500 mt-1">
-                  {formData.name || formData.lastName 
-                    ? 'El email se actualiza automáticamente al cambiar nombre/apellido' 
-                    : 'Email actual del empleado'
-                  }
-                </p>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Teléfono</label>
@@ -390,15 +423,81 @@ const EditEmployeeModal = ({ isOpen, onClose, onSave, employee, uploading }) => 
               </div>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">DUI</label>
-              <input
-                type="text"
-                value={employee ? employee.dui : ''}
-                disabled
-                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg bg-gray-100 text-gray-600 cursor-not-allowed text-base"
-                placeholder="22223366-6"
-              />
+            <div className="grid grid-cols-2 gap-6">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">DUI</label>
+                <input
+                  type="text"
+                  value={employee ? employee.dui : ''}
+                  disabled
+                  className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg bg-gray-100 text-gray-600 cursor-not-allowed text-base"
+                  placeholder="22223366-6"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Salario ($)</label>
+                <input
+                  type="number"
+                  name="salario"
+                  value={formData.salario}
+                  onChange={handleSalaryChange}
+                  step="0.01"
+                  min="0"
+                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all duration-200 text-base text-gray-900 bg-white"
+                  placeholder={employee?.salario ?? "0.00"}
+                />
+              </div>
+            </div>
+
+            {/* ✅ NUEVA FILA: Rol y Planilla */}
+            <div className="grid grid-cols-2 gap-6">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Rol</label>
+                <select
+                  name="rol"
+                  value={formData.rol}
+                  onChange={handleInputChange}
+                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all duration-200 text-base text-gray-900 bg-white"
+                >
+                  <option value="Operativo">Operativo</option>
+                  <option value="Coordinador">Coordinador</option>
+                  <option value="Supervisor">Supervisor</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Tipo de planilla</label>
+                <select
+                  name="planillaTipo"
+                  value={formData.planillaTipo}
+                  onChange={handleInputChange}
+                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all duration-200 text-base text-gray-900 bg-white"
+                >
+                  <option value="Semanal">Semanal</option>
+                  <option value="Quincenal">Quincenal</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="rounded-lg border-2 border-gray-200 bg-gray-50 px-4 py-3">
+              <label htmlFor="editCuentaDesactivada" className="flex items-center gap-3 cursor-pointer">
+                <input
+                  id="editCuentaDesactivada"
+                  type="checkbox"
+                  checked={formData.cuentaDesactivada}
+                  onChange={(e) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      cuentaDesactivada: e.target.checked,
+                    }))
+                  }
+                  className="w-4 h-4 rounded border-gray-300 text-red-500 focus:ring-red-500"
+                />
+                <div>
+                  <p className="text-sm font-semibold text-gray-800">Cuenta desactivada</p>
+                  <p className="text-xs text-gray-500">Si se activa, este empleado no podrá iniciar sesión</p>
+                </div>
+              </label>
             </div>
 
             <div>
